@@ -50,7 +50,7 @@ export function chat({ view, me, send }) {
   const secret = channel && channel !== 'all';
   return h('section', { key: 'chat', className: `chat ${secret ? 'secret' : ''}` },
     h('h2', {}, secret ? t('Only your side reads this', 'Kooxdaada keliya ayaa akhrinaysa') : t('Talk', 'Wada hadal')),
-    h('ol', { 'aria-live': 'polite' }, lines.length ? lines.map((line) => h('li', { key: line.n, className: line.id === me ? 'me' : '' }, h('b', {}, line.name), h('span', {}, line.text))) : h('li', { key: 'none', className: 'none' }, t('Nobody has said anything yet.', 'Weli cidna waxba ma odhan.'))),
+    h('ol', { 'aria-live': 'polite' }, lines.length ? lines.map((line) => h('li', { key: line.n, className: line.id === me ? 'me' : '' }, h('b', {}, line.name), h('span', {}, Array.isArray(line.text) ? say(line.text) : line.text))) : h('li', { key: 'none', className: 'none' }, t('Nobody has said anything yet.', 'Weli cidna waxba ma odhan.'))),
     channel && h('form', { onsubmit: (event) => { event.preventDefault(); const { text } = event.target.elements; if (!text.value.trim()) return; send({ t: 'say', text: text.value }); text.value = ''; } },
       h('input', { name: 'text', maxlength: 120, autocomplete: 'off', placeholder: t('Write to everyone here', 'Halkan wax ku qor'), 'aria-label': t('Your message', 'Fariintaada') }), h('button', { type: 'submit', className: 'key gold' }, t('Send', 'Dir'))));
 }

@@ -23,7 +23,8 @@ export function game(app, id) {
           !table && id !== 'solo' && cover(id, 'picture'),
           table ? h('div', { className: 'panel' }, app.me ? table() : h('div', { className: 'calm' }, cover(id, 'picture'), h('p', {}, t('You start with 500 Coins.', '500 Coins ayaad ku bilaabaysaa.')), button(t('Choose a nickname', 'Naanays dooro'), () => app.need(() => app.paint()), { look: 'red', className: 'big' })))
             : id === 'solo' ? h('div', { className: 'panel' }, settings('solo', set, (wish) => { Object.assign(set, wish.set); app.paint(); }), button(t('Start', 'Bilow'), () => app.open({ game: id, set }), { look: 'red', className: 'big' }))
-              : h('div', { className: 'row' }, button(t('Open a room', 'Qol fur'), () => app.open({ game: id }), { look: 'red', className: 'big' }), h('p', { className: 'small' }, howMany(info)))),
+              : [h('div', { className: 'row' }, button(t('Play with friends', 'Saaxiibbo la ciyaar'), () => app.open({ game: id }), { look: 'red', className: 'big' }), info.bots && button(t('Play against the computer', 'Computer-ka la ciyaar'), () => app.open({ game: id, bots: info.bots }), { look: 'gold', className: 'big' })),
+                h('p', { className: 'small under' }, howMany(info))]),
         h('section', { className: 'how' }, h('h2', {}, t('How to play', 'Sida loo ciyaaro')), h('ol', {}, info.steps.map((step) => h('li', {}, say(step)))))),
       info.roles && h('section', {}, h('h2', {}, t('The cards', 'Kaadhadhka')), h('div', { className: 'cards' }, info.roles.map((role) => rolecard(role)))),
     ],

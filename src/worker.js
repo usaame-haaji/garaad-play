@@ -69,7 +69,7 @@ async function api(request, env) {
     return json({ me: null }, 200, { 'set-cookie': `p=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}` });
   }
   if (path === 'room') {
-    const wish = { game: String(body.game), set: body.set && typeof body.set === 'object' ? body.set : {}, door: body.door, hostId: player.id };
+    const wish = { game: String(body.game), set: body.set && typeof body.set === 'object' ? body.set : {}, door: body.door, hostId: player.id, bots: Number.isInteger(body.bots) ? Math.min(11, Math.max(0, body.bots)) : 0 };
     for (let tries = 0; tries < 12; tries += 1) {
       const code = String(10_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90_000));
       if (await roomOf(code).open({ ...wish, code })) return json({ code });

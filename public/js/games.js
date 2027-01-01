@@ -19,7 +19,7 @@ export const GAMES = {
     roles: ['imposter', 'citizen'],
   },
   werewolf: {
-    group: 'liar', min: 4, max: 20, name: ['Werewolf', 'Yeeyda Habeenka'],
+    group: 'liar', min: 4, max: 20, bots: 6, name: ['Werewolf', 'Yeeyda Habeenka'],
     line: ['King, Knight and Seer against the wolves.', 'Boqorka, Fardoolaha iyo Arkaha oo yeeyda la dagaalamaya.'],
     steps: [
       ['Everyone gets a secret card. The wolves see who the other wolves are. Nobody else knows anything.', 'Qof kasta kaadh qarsoon ayuu helayaa. Yeeydu way is yaqaanniin. Dadka kale waxba ma oga.'],
@@ -30,7 +30,7 @@ export const GAMES = {
     roles: ['wolf', 'seer', 'knight', 'king', 'villager'],
   },
   mafia: {
-    group: 'liar', min: 4, max: 20, name: ['Mafia', 'Mafia'],
+    group: 'liar', min: 4, max: 20, bots: 6, name: ['Mafia', 'Mafia'],
     line: ['The mafia know each other. You do not know them.', 'Mafiadu way is yaqaanniin. Adigu ma garanaysid.'],
     steps: [
       ['Everyone gets a secret card. The mafia see each other. The citizens see nobody.', 'Qof kasta kaadh qarsoon ayuu helayaa. Mafiadu way is arkaan. Shacabku cidna ma arkaan.'],
@@ -50,7 +50,7 @@ export const GAMES = {
     ],
   },
   quiz: {
-    group: 'head', min: 1, max: 100, name: ['Group Quiz', 'Su\'aalo Koox'],
+    group: 'head', min: 1, max: 100, bots: 3, name: ['Group Quiz', 'Su\'aalo Koox'],
     line: ['One question, everyone at the same time.', "Hal su'aal, dadka oo dhan hal mar."],
     steps: [
       ['Everyone answers the same question on their own phone.', "Qof kasta isla su'aasha ayuu telefoonkiisa uga jawaabayaa."],
@@ -59,17 +59,17 @@ export const GAMES = {
     ],
   },
   duel: {
-    group: 'head', min: 2, max: 2, name: ['Duel', 'Laba Qof'],
+    group: 'head', min: 2, max: 2, bots: 1, name: ['Duel', 'Laba Qof'],
     line: ['You against one friend.', 'Adiga iyo hal saaxiib.'],
     steps: [['Two players get the same questions.', "Laba qof isku su'aalo ayay helayaan."], ['Be right and be faster.', 'Sax, kana dhakhso badnow.'], ['Most points at the end wins.', 'Kan dhibcaha ugu badan haya ayaa guulaysta.']],
   },
   teams: {
-    group: 'head', min: 4, max: 40, name: ['Team against team', 'Koox iyo Koox'],
+    group: 'head', min: 4, max: 40, bots: 3, name: ['Team against team', 'Koox iyo Koox'],
     line: ['2 against 2, or 20 against 20.', '2 iyo 2, ama 20 iyo 20.'],
     steps: [['The game makes two teams, Blue and Red.', 'Ciyaartu laba koox ayay samaynaysaa, Buluug iyo Casaan.'], ['Everyone answers alone. The average of each team counts, so one player more is no advantage.', 'Qof kasta keligiis ayuu u jawaabayaa. Celceliska kooxda ayaa la tirinayaa, sidaa darteed qof dheeraad ah faa\'iido ma laha.'], ['Everyone in the winning team gets 20 points more.', 'Qof kasta oo kooxda guulaysatay ku jira 20 dhibcood ayaa loo kordhinayaa.']],
   },
   cup: {
-    group: 'head', min: 3, max: 32, name: ['The Cup', 'Koobka'],
+    group: 'head', min: 3, max: 32, bots: 3, name: ['The Cup', 'Koobka'],
     line: ['Lose one match and you are out.', 'Hal kulan haddaad lumiso waad baxday.'],
     steps: [['Players are put in pairs.', 'Ciyaartoyda laba laba ayaa loo qaybinayaa.'], ['Each match is three questions. The better one of each pair goes on.', "Kulan kasta waa saddex su'aalood. Kan fiican ayaa u gudba."], ['The last one left wins the cup.', 'Kan ugu dambeeya ee hadha ayaa koobka qaada.']],
   },
@@ -79,12 +79,12 @@ export const GAMES = {
     steps: [['Choose a subject and answer alone.', 'Mawduuc dooro oo keligaa ka jawaab.'], ['You earn Coins and IQ as in a group.', 'Coins iyo IQ ayaad helaysaa sida kooxda.'], ['Questions you already had come back last.', "Su'aalaha aad hore u aragtay ugu dambayn ayay soo noqdaan."]],
   },
   hunt: {
-    group: 'table', min: 2, max: 8, name: ['Number Hunt', 'Tiro Qabso'],
+    group: 'table', min: 2, max: 8, bots: 1, name: ['Number Hunt', 'Tiro Qabso'],
     line: ['Hide a number. Find theirs first.', 'Tiro qari. Tooda ka hor hel.'],
     steps: [['Everyone hides a number from 1 to 100.', 'Qof kasta tiro u dhaxaysa 1 iyo 100 ayuu qarinayaa.'], ['On your turn, guess the number of the next player. You hear: higher or lower.', 'Markaaga, tirada qofka kugu xiga qiyaas. Waxaad maqlaysaa: ka weyn ama ka yar.'], ['When someone finds it, the others still get their turn. Then it is over.', 'Marka qof helo, kuwa kale wali fursaddooda ayay helayaan. Kadib way dhammaatay.']],
   },
   bluff: {
-    group: 'table', min: 3, max: 6, name: ['Bluff', 'Turub Been ah'],
+    group: 'table', min: 3, max: 6, bots: 3, name: ['Bluff', 'Turub Been ah'],
     line: ['Lay your cards down and lie about them.', 'Turubkaaga dhig oo been ka sheeg.'],
     steps: [['All cards are dealt. Whoever has none left first wins.', 'Turubka oo dhan waa la qaybinayaa. Kan ugu horreeya ee dhammeeya ayaa guulaysta.'], ['On your turn, put 1 to 4 cards face down. They should all be the card that is called, but nobody can see.', 'Markaaga, 1 ilaa 4 turub oo gembisan dhig. Waa inay noqdaan kan la sheegay, laakiin cidna ma arkayso.'], ['Do you not believe it? Press Liar. Whoever was wrong takes the whole pile.', 'Ma rumaysan tahay? Riix Been. Kii khaldan ayaa tuulmada oo dhan qaadanaya.']],
   },

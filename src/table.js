@@ -3,6 +3,7 @@
  * What happens inside a game is in src/games. Nothing here knows about the network, and the time is always handed in,
  * so everything that matters is in `state`, which can be saved and loaded.
  */
+import { BOTS, isBot, pause, think } from './bots.js';
 import { DOORS, ROOM, cleanText } from './rules.js';
 import { GAMES } from './games/index.js';
 
@@ -29,6 +30,8 @@ export class Table {
   }
 
   get game() { return GAMES[this.state.game]; }
+  /** The people, without the players of the computer. */
+  get people() { return this.here.filter((player) => !player.bot); }
   get g() { return this.state.g; }
   get players() { return this.state.players; }
   get here() { return Object.values(this.state.players).filter((player) => player.on); }
@@ -105,14 +108,14 @@ export class Table {
     // Who sits in a game keeps the place and the points. Everyone else is simply gone.
     if (s.phase === 'lobby' || !s.seats.includes(id)) delete s.players[id];
     if (id === s.hostId) s.hostAway = now;
-    if (!this.here.length) s.emptySince = now;
+    if (!this.people.length) s.emptySince = now;
     if (s.phase === 'play') this.game.gone?.(this, id, now);
   }
 
   kick(by, id, now) {
     const s = this.state;
     if (by !== s.hostId || id === by || !s.players[id]) return false;
-    s.kicked.push(id);
+    if (!isBot(id)) s.kicked.push(id);
     s.allowed = s.allowed.filter((other) => other !== id);
     if (s.phase === 'play' && s.seats.includes(id)) {
       s.players[id].on = false;
@@ -133,10 +136,26 @@ export class Table {
     if (by !== s.hostId) return false;
     if (DOORS.includes(door)) s.door = door;
     if (!['lobby', 'end'].includes(s.phase)) return DOORS.includes(door);
-    if (Object.hasOwn(GAMES, game) && game !== s.game && (GAMES[game].max === 1) === (this.game.max === 1)) Object.assign(s, { game, set: settle(game, set) });
+    if (Object.hasOwn(GAMES, game) && game !== s.game && (GAMES[game].max === 1) === (this.game.max === 1)) { Object.assign(s, { game, set: settle(game, set) }); if (!BOTS.games.includes(game)) this.#dismiss(); }
     else if (set && typeof set === 'object') s.set = settle(s.game, set, s.set);
     return true;
   }
+
+  /** Adds players of the computer. */
+  addBots(by, many = 1) {
+    const s = this.state;
+    if (by !== s.hostId || !['lobby', 'end'].includes(s.phase) || !BOTS.games.includes(s.game)) return false;
+    for (let i = 0; i < many; i += 1) {
+      const players = Object.values(s.players);
+      if (players.filter((player) => player.bot).length >= BOTS.most || this.here.length >= this.game.max) return i > 0;
+      const free = BOTS.names.filter((name) => !players.some((player) => player.name === name));
+      let n = 1;
+      while (s.players[`bot${n}`]) n += 1;
+      s.players[`bot${n}`] = { id: `bot${n}`, name: this.pick(free.length ? free : BOTS.names), bot: true, on: true, score: 0, gained: 0, order: 1 + Math.max(0, ...players.map((player) => player.order)) };
+    }
+    return true;
+  }
+  #dismiss() { for (const { id, bot } of Object.values(this.state.players)) if (bot) { delete this.state.players[id]; this.state.seats = this.state.seats.filter((other) => other !== id); } }
 
   /** Why the game cannot start, or nothing. */
   trouble(by) {
@@ -193,6 +212,34 @@ export class Table {
     return this.game.act(this, id, wish, now);
   }
 
+  /** Decides when each player of the computer will move. Called after every change. */
+  plan(now) {
+    const s = this.state;
+    const old = s.plans ?? {};
+    s.plans = {};
+    if (s.phase !== 'play' || !this.people.length) return;
+    const key = `${s.stage}${s.startedAt}`;
+    for (const id of s.seats) {
+      if (!s.players[id]?.bot || !s.players[id].on || !think(this, id, now)) continue;
+      s.plans[id] = s.planned === key && old[id] ? old[id] : now + pause(this);
+    }
+    s.planned = key;
+  }
+
+  #botMoves(id, now) {
+    const wish = think(this, id, now);
+    if (!wish) return;
+    const { g } = this;
+    if (wish.say) this.#line(id, wish.say, 'all', now);
+    if (wish.whom) (g.said ??= []).push({ by: id, whom: wish.whom, sure: Boolean(wish.sure), day: g.day });
+    else if (wish.quiet) (g.silent ??= []).push(`${g.day}${id}`);
+    else this.act(id, wish, now);
+  }
+  #line(id, text, channel) {
+    const s = this.state;
+    s.chat = [...s.chat, { id, name: s.players[id].name, text, channel, n: (s.chat.at(-1)?.n ?? 0) + 1 }].slice(-ROOM.chat);
+  }
+
   /** Where this person may write now: 'all', a secret channel, or nowhere. */
   channel(id) {
     const s = this.state;
@@ -209,7 +256,9 @@ export class Table {
     const player = s.players[id];
     if (now - (player.saidAt ?? 0) < ROOM.sayMs) return { error: 'slow' };
     player.saidAt = now;
-    s.chat = [...s.chat, { id, name: player.name, text: line, channel, n: (s.chat.at(-1)?.n ?? 0) + 1 }].slice(-ROOM.chat);
+    this.#line(id, line, channel);
+    // The computer listens: who names somebody by day, means that one.
+    if (s.stage === 'talk' && this.g.day) for (const other of this.g.alive ?? []) if (other !== id && line.toLowerCase().includes(this.name(other).toLowerCase())) (this.g.said ??= []).push({ by: id, whom: other, sure: false, day: this.g.day });
     return true;
   }
 
@@ -218,19 +267,25 @@ export class Table {
   /** When something will happen by itself. */
   get alarm() {
     const { endsAt, emptySince, hostAway } = this.state;
-    return Math.min(endsAt || Infinity, emptySince ? emptySince + ROOM.emptyMs : Infinity, hostAway && this.here.length ? hostAway + ROOM.hostAwayMs : Infinity);
+    return Math.min(endsAt || Infinity, emptySince ? emptySince + ROOM.emptyMs : Infinity, hostAway && this.people.length ? hostAway + ROOM.hostAwayMs : Infinity, ...Object.values(this.state.plans ?? {}));
   }
 
   /** Does everything that is due. Returns 'over' when nobody has been here for long. */
   tick(now) {
     const s = this.state;
     if (s.emptySince && now >= s.emptySince + ROOM.emptyMs) return 'over';
-    if (s.hostAway && now >= s.hostAway + ROOM.hostAwayMs && this.here.length) {
-      s.hostId = this.here.sort((a, b) => a.order - b.order)[0].id;
+    if (s.hostAway && now >= s.hostAway + ROOM.hostAwayMs && this.people.length) {
+      s.hostId = this.people.sort((a, b) => a.order - b.order)[0].id;
       s.hostAway = 0;
     }
     if (s.endsAt && now >= s.endsAt) {
       if (s.phase === 'ready') { s.phase = 'play'; this.game.begin(this, now); } else if (s.phase === 'play') this.game.due(this, now);
+    }
+    const key = s.startedAt;
+    for (const [id, at] of Object.entries(s.plans ?? {}).sort(([, a], [, b]) => a - b)) {
+      if (now < at || s.phase !== 'play' || s.startedAt !== key) break;
+      delete s.plans[id];
+      this.#botMoves(id, now);
     }
     return null;
   }
@@ -246,7 +301,7 @@ export class Table {
     const s = this.state;
     const seated = this.ranking();
     const watching = s.phase === 'lobby' ? [] : Object.values(s.players).filter((player) => !s.seats.includes(player.id));
-    const show = ({ id: pid, name, score, on, gained, won }) => ({ id: pid, name, score, on, gained, won });
+    const show = ({ id: pid, name, score, on, gained, won, bot }) => ({ id: pid, name, score, on, gained, won, ...(bot && { bot }) });
     const channel = this.channel(id);
     return {
       code: s.code, game: s.game, set: s.set, door: s.door, phase: s.phase, stage: s.stage, host: s.hostId, me: id,

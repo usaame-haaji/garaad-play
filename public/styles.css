@@ -183,6 +183,7 @@ main.page > section { display: grid; gap: 18px; }
 .panel.narrow { max-width: 440px; }
 .panel h2 { font-size: 30px; }
 .panel.calm, .calm { display: grid; gap: 14px; justify-items: start; }
+.under { margin-top: 12px; }
 .how { display: grid; gap: 16px; }
 ol.how, .how ol { display: grid; gap: 14px; counter-reset: step; }
 ol.how li, .how ol li { counter-increment: step; position: relative; padding-left: 52px; min-height: 38px; }

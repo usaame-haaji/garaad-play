@@ -40,6 +40,10 @@ Three lists are open for everyone: **Top IQ**, **Top Coins** and **Top Games**, 
 
 **Coins are only a game.** They cannot be bought and are not worth money. The website is for people of 18 and older.
 
+## Alone, or with the computer
+
+Eight of the group games can be played against the computer: Number Hunt, Bluff, Group Quiz, Duel, Team against team, The Cup, Werewolf and Mafia. The computer can also fill a table where people already sit. It sees only what a player sees. By day in Werewolf it says whom it does not trust, and it listens when someone writes a name.
+
 ## A room
 
 1. One person opens a room and gets a code of five digits.
@@ -65,6 +69,7 @@ flowchart LR
 | --- | --- |
 | `src/table.js` | A group at a table: who is there, the door, the host, the clock and the chat |
 | `src/games/` | The rules of each game. A game is one plain object |
+| `src/bots.js` | How the computer plays |
 | `src/ledger.js` | Players, Coins, and which questions they have seen |
 | `src/room.js`, `src/bank.js` | The two Durable Objects around them |
 | `src/worker.js` | The API, and a title for each game page |
@@ -98,7 +103,9 @@ A nickname, Coins, IQ, the number of games, and which questions were shown. No p
 1. Fur [Garaad Play](https://garaadplay.usaamehaji10.workers.dev), oo riix **Soomaali** haddii aad doonto.
 2. Qol fur, kadibna code-ka u dir kooxda Snapchat, WhatsApp ama Telegram.
 3. Saaxiibbadu code-ka ayay qorayaan, naanaysna way doortaan.
-4. Hoggaamiyaha ayaa ciyaarta doorta oo bilaaba. Dadka wuu oggolaan karaa, wuu saari karaa, qolkana wuu xiri karaa.
+4. Hoggaamiyaha ayaa ciyaarta doorta oo bilaaba. Haddii dadku yar yihiin, computer ayuu ku dari karaa. Dadka wuu oggolaan karaa, wuu saari karaa, qolkana wuu xiri karaa.
+
+Keligaa haddaad tahay, **Computer-ka la ciyaar** riix.
 
 Lambar telefoon, email iyo password midna lama weydiiyo. Markaad **Ka bax** riixdo, xogtaada oo dhan waa la tirtirayaa.
 

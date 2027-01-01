@@ -119,9 +119,10 @@ function people({ view, host, me, send, app }) {
   return h('div', { className: 'crowd' },
     view.waiting.length > 0 && h('section', { className: 'door' }, h('h3', {}, t(`${view.waiting.length} at the door`, `${view.waiting.length} qof ayaa albaabka taagan`)), h('ul', {}, view.waiting.map(({ id, name }) => h('li', { key: id }, face(id), h('span', {}, name),
       button(t('Let in', 'Oggolow'), () => send({ t: 'door', id, yes: true }), { look: 'gold' }), button(t('Refuse', 'Diid'), () => send({ t: 'door', id, yes: false }), { look: 'line' }))))),
-    h('ul', { className: 'people' }, [...view.players, ...view.watching].map(({ id, name, on }) => h('li', { key: id, className: `${id === me ? 'me' : ''} ${on ? '' : 'away'}` }, face(id, 'large'), h('span', {}, name),
+    h('ul', { className: 'people' }, [...view.players, ...view.watching].map(({ id, name, on, bot }) => h('li', { key: id, className: `${id === me ? 'me' : ''} ${on ? '' : 'away'}` }, face(id, 'large'), h('span', {}, name),
       id === view.host && h('small', {}, t('Host', 'Hoggaamiye')),
-      host && id !== me && button(t('Remove', 'Saar'), () => ask([`Remove ${name}?`, `${name} ma saaraysaa?`], ['This player cannot come back into this room.', 'Qofkani qolkan dib uma soo geli karo.'], ['Remove', 'Saar'], () => send({ t: 'kick', id })), { look: 'line', 'aria-label': t(`Remove ${name}`, `${name} ka saar`) })))));
+      bot && h('small', {}, 'Computer'),
+      host && id !== me && button(t('Remove', 'Saar'), () => (bot ? send({ t: 'kick', id }) : ask([`Remove ${name}?`, `${name} ma saaraysaa?`], ['This player cannot come back into this room.', 'Qofkani qolkan dib uma soo geli karo.'], ['Remove', 'Saar'], () => send({ t: 'kick', id }))), { look: 'line', 'aria-label': t(`Remove ${name}`, `${name} ka saar`) })))));
 }
 
 function lobby(c) {
@@ -144,7 +145,8 @@ function lobby(c) {
       h('section', { className: 'invite' }, h('h1', {}, t('The code of this room', 'Code-ka qolka')),
         h('p', { className: 'ticket', 'aria-label': view.code }, [...view.code].map((digit) => h('b', {}, digit))),
         h('div', { className: 'row two' }, button(t('Send to the group', 'U dir kooxda'), share, { look: 'red' }), button(t('Copy the code', 'Code-ka koobi'), () => copy(view.code, t('The code is copied', 'Code-ka waa la koobiyeeyay'))))),
-      h('section', {}, h('h2', {}, many === 1 ? t('Only you so far', 'Adiga keliya ayaa jooga') : count(many)), people(c))),
+      h('section', {}, h('h2', {}, many === 1 ? t('Only you so far', 'Adiga keliya ayaa jooga') : count(many)), people(c),
+        host && info.bots && many < view.max && button(t('Add a computer player', 'Computer ku dar'), () => send({ t: 'bot' })))),
     host ? h('section', { className: 'panel control' },
       h('div', { className: 'pick' }, ROOM_GAMES.filter((id) => id !== 'solo').map((id) => h('button', { type: 'button', 'aria-pressed': String(id === view.game), onclick: () => change({ game: id }) }, cover(id), h('b', {}, say(GAMES[id].name))))),
       h('p', {}, say(info.line)),

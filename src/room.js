@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Table } from './table.js';
 import { reward } from './rules.js';
+import { isBot } from './bots.js';
 
 /** Cards and secrets need better dice than Math.random. */
 const dice = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
@@ -22,9 +23,11 @@ export class Room extends DurableObject {
     return this.env.BANK.get(this.env.BANK.idFromName('all'));
   }
 
-  async open(wish) {
+  async open({ bots, ...wish }) {
     if (this.table) return false;
     this.table = Table.create({ ...wish, now: Date.now() }, dice);
+    // Against the computer: the game begins as soon as its host is there.
+    this.table.state.at = bots ? { bots } : null;
     await this.#save();
     return true;
   }
@@ -49,7 +52,9 @@ export class Room extends DurableObject {
     const now = Date.now();
     if (this.table.mustWait(id)) this.table.wait({ id, name });
     else this.table.join({ id, name }, now);
-    if (this.table.game.max === 1 && this.table.state.phase === 'lobby') await this.#start(id, now);
+    const { state } = this.table;
+    if (state.at && id === state.hostId) { this.table.addBots(id, state.at.bots); state.at = null; await this.#start(id, now); }
+    if (this.table.game.max === 1 && state.phase === 'lobby') await this.#start(id, now);
     await this.#changed();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -70,6 +75,7 @@ export class Room extends DurableObject {
       choose: () => table.choose(id, wish),
       next: () => table.next(id, now),
       stop: () => table.stop(id, now),
+      bot: () => table.addBots(id),
       again: () => table.again(id) && (table.game.max === 1 ? this.#start(id, now) : true),
       kick: () => table.kick(id, wish.id, now) && (this.#sendOff(wish.id, 'kicked'), true),
       door: () => {
@@ -139,7 +145,7 @@ export class Room extends DurableObject {
     const error = table.trouble(id);
     if (error) return { error };
     const { needs } = table;
-    table.start(now, { questions: needs ? await this.bank.pick(table.here.map((player) => player.id), needs) : [] });
+    table.start(now, { questions: needs ? await this.bank.pick(table.people.map((player) => player.id), needs) : [] });
     return true;
   }
 
@@ -150,7 +156,14 @@ export class Room extends DurableObject {
       state.paid = true;
       const group = this.table.ranking();
       const best = group[0]?.score ?? 0;
-      const won = await this.bank.pay(group.map(({ id, score }) => { const win = !state.g.stopped && group.length > 1 && best > 0 && score === best; return { id, win, played: !state.g.stopped, ...reward(score, { winner: win && group.length > 2 }) }; }));
+      const people = group.filter(({ id }) => !isBot(id));
+      const won = await this.bank.pay(people.map(({ id, score }) => {
+        const win = !state.g.stopped && group.length > 1 && best > 0 && score === best;
+        const prize = reward(score, { winner: win && people.length > 2 });
+        // Against the computer alone, only questions make you cleverer.
+        if (people.length === 1 && group.length > 1 && !this.table.game.needs) prize.iq = 0;
+        return { id, win, played: !state.g.stopped, ...prize };
+      }));
       for (const player of Object.values(state.players)) player.won = won[player.id];
     }
     await this.#save();
@@ -167,6 +180,7 @@ export class Room extends DurableObject {
   }
 
   async #save() {
+    this.table.plan(Date.now());
     await this.ctx.storage.put('table', this.table.state);
     const at = this.table.alarm;
     if (Number.isFinite(at)) await this.ctx.storage.setAlarm(at);

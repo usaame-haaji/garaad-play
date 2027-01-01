@@ -6,7 +6,8 @@ import { button, cover, rolecard } from './parts.js';
 import { askCode } from './enter.js';
 import { boards } from './top.js';
 
-export const howMany = ({ min, max, alone }) => (alone || max === 1 ? t('Alone', 'Keligaa') : min === max ? people(min) : t(`${min} to ${max} players`, `${min} ilaa ${max} qof`));
+const players = ({ min, max, alone }) => (alone || max === 1 ? t('Alone', 'Keligaa') : min === max ? people(min) : t(`${min} to ${max} players`, `${min} ilaa ${max} qof`));
+export const howMany = (game) => `${players(game)}${game.bots ? t(', or the computer', ', ama computer-ka') : ''}`;
 
 export function home(app) {
   let data = null;

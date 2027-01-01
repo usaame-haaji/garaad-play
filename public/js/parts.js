@@ -23,6 +23,7 @@ const FACES = ['🦁', '🐪', '⛵', '🌙', '🐆', '🦒', '🐠', '🥭', '�
 const GROUNDS = ['#ffc83d', '#58b4ff', '#ff9d85', '#5fe0ae', '#f4ead6', '#c9b6ff'];
 /** The same player always has the same picture. */
 export function face(id, className = '') {
+  if (String(id).startsWith('bot')) return h('i', { className: `face ${className}`, 'aria-hidden': 'true', style: 'background:#dfe7ea' }, '🤖');
   const code = Number.parseInt(String(id).slice(0, 6), 16) || 0;
   return h('i', { className: `face ${className}`, 'aria-hidden': 'true', style: `background:${GROUNDS[code % GROUNDS.length]}` }, FACES[Math.floor(code / 7) % FACES.length]);
 }
