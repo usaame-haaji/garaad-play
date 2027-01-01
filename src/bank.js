@@ -1,0 +1,19 @@
+import { DurableObject } from 'cloudflare:workers';
+import questions from '../data/questions.json';
+import { Ledger } from './ledger.js';
+
+/** The one place that knows all players. Everything here is one step, so Coins cannot be spent twice. */
+export class Bank extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ledger = new Ledger(ctx.storage.sql, { questions, random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 });
+  }
+  create(player) { return this.ledger.create(player); }
+  rename(id, name) { return this.ledger.rename(id, name); }
+  knows(id, secret) { return this.ledger.knows(id, secret); }
+  me(id) { return this.ledger.me(id); }
+  top(id) { return this.ledger.top(id); }
+  pick(ids, count) { return this.ledger.pick(ids, count); }
+  pay(rewards) { return this.ledger.pay(rewards); }
+  do(id, wish) { return this.ledger.do(id, wish); }
+}

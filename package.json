@@ -1,0 +1,16 @@
+{
+  "name": "252-gamers",
+  "version": "1.0.0",
+  "description": "Somali party games for a whole group chat, from one link.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "Usaame Haaji",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test",
+    "deploy": "wrangler deploy"
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": { "wrangler": "^4.177.0" }
+}
