@@ -173,3 +173,12 @@ test('mines: dig, stop and be paid once', () => {
   assert.equal(ledger.do('ayaan', { act: 'mine' }).error, 'mine-wait');
 });
 
+
+test('players of the old address are not listed and do not keep their names', () => {
+  const { ledger, clock } = setup();
+  ledger.since = clock.now + 1;
+  clock.now += 10;
+  assert.equal(ledger.top('ayaan').coins.length, 0);
+  assert.equal(ledger.create({ id: 'x', secret: 's', name: 'Ayaan' }).name, 'Ayaan');
+  assert.deepEqual(ledger.top('x').rank, { coins: 1, iq: 1, games: 1 });
+});

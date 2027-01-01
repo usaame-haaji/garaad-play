@@ -9,8 +9,8 @@ const fail = (error, more) => ({ error, ...more });
 const whole = (value) => (Number.isSafeInteger(value) && value > 0 ? value : 0);
 
 export class Ledger {
-  constructor(sql, { questions, random = Math.random, now = Date.now }) {
-    Object.assign(this, { sql, questions, random, now });
+  constructor(sql, { questions, random = Math.random, now = Date.now, since = 0 }) {
+    Object.assign(this, { sql, questions, random, now, since });
     sql.exec(`CREATE TABLE IF NOT EXISTS players (
       id TEXT PRIMARY KEY, secret TEXT NOT NULL, name TEXT NOT NULL,
       coins INTEGER NOT NULL, bank INTEGER NOT NULL DEFAULT 0, iq INTEGER NOT NULL DEFAULT 0,
@@ -41,7 +41,7 @@ export class Ledger {
 
   /** Two players cannot have the same name, or nobody knows who is on the list. */
   #free(name, id = '') {
-    return !this.#one('SELECT id FROM players WHERE name = ? COLLATE NOCASE AND id <> ? AND last > ?', name, id, this.now() - 90 * DAY);
+    return !this.#one('SELECT id FROM players WHERE name = ? COLLATE NOCASE AND id <> ? AND last > ?', name, id, Math.max(this.since, this.now() - 90 * DAY));
   }
 
   create({ id, secret, name: wanted }) {
@@ -92,9 +92,9 @@ export class Ledger {
 
   /** Three lists, and one table with everything. */
   top(id) {
-    const list = (by) => this.sql.exec(`SELECT id, name, games, iq, coins + bank AS coins FROM players WHERE ${by} > 0 AND last > ? ORDER BY ${by} DESC, last LIMIT 50`, this.now() - 60 * DAY).toArray().map((row) => ({ ...row }));
+    const list = (by) => this.sql.exec(`SELECT id, name, games, iq, coins + bank AS coins FROM players WHERE ${by} > 0 AND last > ? ORDER BY ${by} DESC, last LIMIT 50`, Math.max(this.since, this.now() - 60 * DAY)).toArray().map((row) => ({ ...row }));
     const me = this.#get(id);
-    const rank = (by, mine) => this.#one(`SELECT COUNT(*) + 1 AS n FROM players WHERE ${by} > ?`, mine).n;
+    const rank = (by, mine) => this.#one(`SELECT COUNT(*) + 1 AS n FROM players WHERE ${by} > ? AND last > ?`, mine, this.since).n;
     return {
       coins: list('coins + bank'), iq: list('iq'), games: list('games'),
       rank: me && { coins: rank('coins + bank', me.coins + me.bank), iq: rank('iq', me.iq), games: rank('games', me.games) },
