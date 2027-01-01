@@ -1,6 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /r/
 Disallow: /api/
 
 Sitemap: https://252gamers.usaamehaji10.workers.dev/sitemap.xml
