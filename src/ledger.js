@@ -72,22 +72,24 @@ export class Ledger {
   }
 
   top(id) {
-    const list = (by) => this.sql.exec(`SELECT id, name, ${by} AS amount FROM players WHERE ${by} > 0 AND last > ? ORDER BY ${by} DESC, last LIMIT 10`, this.now() - 60 * DAY).toArray().map((row) => ({ ...row }));
+    const list = (by) => this.sql.exec(`SELECT id, name, ${by} AS amount FROM players WHERE ${by} > 0 AND last > ? ORDER BY ${by} DESC, last LIMIT 50`, this.now() - 60 * DAY).toArray().map((row) => ({ ...row }));
     const me = this.#get(id);
     return {
       rich: list('coins + bank'),
       wise: list('iq'),
       rank: me && this.#one('SELECT COUNT(*) + 1 AS n FROM players WHERE coins + bank > ?', me.coins + me.bank).n,
+      rankIq: me && this.#one('SELECT COUNT(*) + 1 AS n FROM players WHERE iq > ?', me.iq).n,
+      players: this.#one('SELECT COUNT(*) AS n FROM players').n,
     };
   }
 
   // ---------- Questions ----------
 
   /**
-   * The questions this group has seen least, in a random order: mostly general ones, with one sum in five.
+   * The questions this group has seen least, in a random order: mostly general ones with one sum in five, or only one kind.
    * They count as seen from now on.
    */
-  pick(ids, count) {
+  pick(ids, count, kind = 'mix') {
     const size = Math.ceil(this.questions.length / 8);
     const has = (bits, at) => (bits[at >> 3] >> (at & 7)) & 1;
     const seen = ids.map((id) => {
@@ -96,14 +98,14 @@ export class Ledger {
       if (old) bits.set(new Uint8Array(old).subarray(0, size));
       return bits;
     });
-    const sums = Math.round(count / 5);
+    const sums = { mix: Math.round(count / 5), know: 0, sums: count }[kind];
     const chosen = [[true, sums], [false, count - sums]].flatMap(([sum, many]) => {
-      const kind = this.questions.flatMap(([text], at) => (isSum(text) === sum ? [at] : []));
-      const times = new Map(kind.map((at) => [at, { seen: seen.reduce((all, bits) => all + has(bits, at), 0), dice: this.random() }]));
-      const picked = [...kind].sort((a, b) => times.get(a).seen - times.get(b).seen || times.get(a).dice - times.get(b).dice).slice(0, many);
+      const same = this.questions.flatMap(([text], at) => (isSum(text) === sum ? [at] : []));
+      const times = new Map(same.map((at) => [at, { seen: seen.reduce((all, bits) => all + has(bits, at), 0), dice: this.random() }]));
+      const picked = [...same].sort((a, b) => times.get(a).seen - times.get(b).seen || times.get(a).dice - times.get(b).dice).slice(0, many);
       for (const bits of seen) {
         // Someone who has now seen all of a kind starts that kind again.
-        if (kind.every((at) => has(bits, at) || picked.includes(at))) for (const at of kind) bits[at >> 3] &= ~(1 << (at & 7));
+        if (same.every((at) => has(bits, at) || picked.includes(at))) for (const at of same) bits[at >> 3] &= ~(1 << (at & 7));
         for (const at of picked) bits[at >> 3] |= 1 << (at & 7);
       }
       return picked;

@@ -6,7 +6,7 @@
 
 <p align="center">
   Somali party games for a whole group chat, from one link.<br />
-  No app and no account: open the link, write a nickname, play.
+  No app and no account: type the code, write a nickname, play.
 </p>
 
 <p align="center">
@@ -19,7 +19,17 @@
 
 ## From Discord to one link
 
-These games began in [Garaad Bot](https://github.com/usaame-haaji/garaad-bot), a quiz bot for Discord. Many young Somalis have since left Discord for Snapchat groups, so the games moved to where the people are: a website that opens from any chat. 252 is the country code of Somalia, and the whole game looks like the keypad of a phone.
+These games began in [Garaad Bot](https://github.com/usaame-haaji/garaad-bot), a quiz bot for Discord. Many young Somalis have since left Discord for Snapchat groups, so the games moved to where the people are: a website that opens from any chat. 252 is the country code of Somalia, and the pictures show friends at sunrise on Liido beach in Mogadishu.
+
+## Play with your group
+
+1. One person opens a game and chooses the number of questions, the time, and the kind of questions.
+2. A code of five digits comes out. Friends type it on the first page, or open the link.
+3. The host presses **Bilow**, and everyone plays at the same moment.
+
+The host can let people in one by one, shut the door, remove someone, stop the game early, and close the room. A solo game is closed to everyone else.
+
+The **Top Coins** and **Top IQ** lists are open for everyone to see.
 
 ## The games
 
@@ -60,7 +70,7 @@ flowchart LR
 | `src/room.js`, `src/bank.js` | The two Durable Objects around them |
 | `src/worker.js` | The API |
 | `data/questions.json` | The questions: text, answers, and which one is right |
-| `public/` | The pages. `js/words.js` holds most of the Somali text |
+| `public/` | The pages. `js/words.js` holds much of the Somali text |
 | `tests/` | The rules, the Coins, and what a player may not see |
 
 The server decides everything. A phone never receives the right answer before the time is over, and it cannot say how many Coins it has.
@@ -87,8 +97,9 @@ A nickname, Coins, points and which questions were shown. No phone number, email
 **252 Gamers waa ciyaaro Af-Soomaali ah oo group-ku wada ciyaaro, hal link.**
 
 1. Fur [252 Gamers](https://252gamers.usaamehaji10.workers.dev), naanays qor.
-2. Qol fur, link-gana u dir group-ka Snapchat, WhatsApp ama Telegram.
-3. Markay dadku soo galaan, riix **Bilow**.
+2. **Fur ciyaar**, kadibna code-ka ama link-ga u dir group-ka Snapchat, WhatsApp ama Telegram.
+3. Saaxiibbadu code-ka ayay ku qorayaan bogga hore.
+4. Markay soo galaan, riix **Bilow**. Hoggaamiyaha ayaa dadka oggolaan kara, saari kara, qolkana xiri kara.
 
 Ciyaarahani waxay ka soo guureen [Garaad Bot](https://github.com/usaame-haaji/garaad-bot), oo Discord lagu ciyaari jiray. Amarradii hore weli way shaqaynayaan: `?quiz`, `?tiro`, `?solo`, `?cf`, `?slots`, `?miino`, `?shaqo`.
 
@@ -104,4 +115,4 @@ Coins-ku waa ciyaar: lama iibsado, lacag dhab ahna laguma beddelo. Ciyaartu waa 
 
 ## License
 
-The code and the questions are under the [MIT License](LICENSE). The name, the logo and my photo are not. The font Rubik is under the [SIL Open Font License](public/fonts/LICENSE.txt).
+The code and the questions are under the [MIT License](LICENSE). The name, the logo and my photo are not. The fonts Rubik and Lilita One are under the [SIL Open Font License](public/fonts/LICENSE.txt).

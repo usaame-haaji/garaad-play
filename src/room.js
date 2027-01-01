@@ -38,12 +38,12 @@ export class Room extends DurableObject {
     this.ctx.acceptWebSocket(server, [id]);
     const refused = this.table ? this.table.refuse(id) : 'gone';
     if (refused) {
-      server.send(JSON.stringify({ t: 'no', why: refused }));
-      server.close(4000, refused);
+      this.#no(server, refused);
       return new Response(null, { status: 101, webSocket: client });
     }
     const now = Date.now();
-    this.table.join({ id, name }, now);
+    if (this.table.mustWait(id)) this.table.wait({ id, name });
+    else this.table.join({ id, name }, now);
     if (this.table.state.solo && this.table.state.phase === 'lobby') await this.#start(now);
     await this.#changed();
     return new Response(null, { status: 101, webSocket: client });
@@ -79,12 +79,23 @@ export class Room extends DurableObject {
     } else if (wish.t === 'again') {
       if (!table.again(id)) return;
       if (table.state.solo) await this.#start(now);
+    } else if (wish.t === 'stop') {
+      if (!table.stop(id, now)) return;
     } else if (wish.t === 'kick') {
       if (!table.kick(id, wish.id, now)) return;
-      for (const other of this.ctx.getWebSockets(wish.id)) {
-        other.send(JSON.stringify({ t: 'no', why: 'kicked' }));
-        other.close(4000, 'kicked');
-      }
+      this.#sendOff(wish.id, 'kicked');
+    } else if (wish.t === 'door') {
+      const person = table.answerDoor(id, wish.id, wish.yes === true);
+      if (!person) return;
+      if (wish.yes === true) table.join(person, now);
+      else this.#sendOff(person.id, 'refused');
+    } else if (wish.t === 'close') {
+      if (id !== table.state.hostId) return;
+      // A game that was being played is still paid.
+      if (table.stop(id, now)) await this.#changed();
+      for (const other of this.ctx.getWebSockets()) this.#no(other, 'closed');
+      await this.#forget();
+      return;
     } else return;
     await this.#changed();
   }
@@ -100,16 +111,31 @@ export class Room extends DurableObject {
   async alarm() {
     if (!this.table) return;
     if (this.table.tick(Date.now()) === 'over') {
-      this.table = null;
-      await this.ctx.storage.deleteAll();
+      for (const ws of this.ctx.getWebSockets()) this.#no(ws, 'closed');
+      await this.#forget();
       return;
     }
     await this.#changed();
   }
 
+  async #forget() {
+    this.table = null;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  #sendOff(id, why) {
+    for (const ws of this.ctx.getWebSockets(id)) this.#no(ws, why);
+  }
+
+  #no(ws, why) {
+    send(ws, { t: 'no', why });
+    try { ws.close(4000, why); } catch { /* It was closed. */ }
+  }
+
   async #start(now) {
     const { state } = this.table;
-    const questions = state.game === 'quiz' ? await this.bank.pick(this.table.here.map(({ id }) => id), state.count) : [];
+    const questions = state.game === 'quiz' ? await this.bank.pick(this.table.here.map(({ id }) => id), state.count, state.kind) : [];
     this.table.start(now, { questions });
   }
 
@@ -127,6 +153,7 @@ export class Room extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       const [id] = this.ctx.getTags(ws);
       if (this.table.state.players[id]) send(ws, { t: 'table', ...this.table.view(id, now) });
+      else if (this.table.state.waiting.some((other) => other.id === id)) send(ws, { t: 'wait', host: this.table.state.players[this.table.state.hostId]?.name ?? null });
     }
   }
 

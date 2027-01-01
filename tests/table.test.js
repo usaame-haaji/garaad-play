@@ -102,3 +102,37 @@ test('a table survives being saved', () => {
   const again = new Table(JSON.parse(JSON.stringify(t.state)));
   assert.ok(again.answer('a', 1, 4000));
 });
+
+test('the host lets people in one by one, or shuts the door', () => {
+  const t = table('quiz', ['a']);
+  assert.ok(t.choose('a', { door: 'ask' }));
+  assert.equal(t.choose('b', { door: 'open' }), false);
+  assert.ok(t.mustWait('b'));
+  t.wait({ id: 'b', name: 'B' });
+  t.wait({ id: 'c', name: 'C' });
+  assert.deepEqual(t.view('a', 0).waiting.map(({ id }) => id), ['b', 'c']);
+  assert.equal(t.answerDoor('b', 'b', true), null, 'nobody lets themselves in');
+  t.join(t.answerDoor('a', 'b', true), 0);
+  assert.deepEqual(t.view('b', 0).waiting, [], 'only the host sees the door');
+  t.answerDoor('a', 'c', false);
+  assert.equal(t.refuse('c'), 'kicked');
+  t.choose('a', { door: 'shut' });
+  t.leave('b', 1);
+  assert.equal(t.refuse('b'), null, 'who was inside comes back');
+  assert.equal(t.refuse('d'), 'shut');
+});
+
+test('the host chooses the time and can end the game early', () => {
+  const t = table();
+  t.choose('a', { seconds: 30, kind: 'sums', count: 15 });
+  t.choose('a', { seconds: 999, kind: 'x', count: 7 });
+  assert.deepEqual([t.state.seconds, t.state.kind, t.state.count, t.state.game], [30, 'sums', 15, 'quiz']);
+  begin(t);
+  assert.equal(t.view('a', 3000).left, 30_000);
+  assert.equal(t.choose('a', { count: 5 }), false, 'not while playing');
+  t.answer('a', 1, 4000);
+  assert.equal(t.stop('b', 5000), false);
+  assert.ok(t.stop('a', 5000));
+  assert.equal(t.state.phase, 'end');
+  assert.equal(t.alarm, Infinity);
+});

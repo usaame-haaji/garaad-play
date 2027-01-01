@@ -3,16 +3,17 @@
  * It knows nothing about the network or the clock. Everything that matters is in `state`,
  * which can be saved and loaded, and the time is always handed in.
  */
-import { QUIZ, ROOM, TIRO, speedPoints, streakBonus } from './rules.js';
+import { DOORS, QUIZ, ROOM, TIRO, speedPoints, streakBonus } from './rules.js';
 
 const GAMES = { quiz: QUIZ, tiro: TIRO };
 
 export class Table {
   constructor(state) {
-    this.state = state;
+    // A room that was opened before these existed still works.
+    this.state = { seconds: QUIZ.askMs / 1000, kind: 'mix', door: 'open', allowed: Object.keys(state.players), waiting: [], ...state };
   }
 
-  static create({ code, hostId, game = 'quiz', count, solo = false, now }) {
+  static create({ code, hostId, game = 'quiz', count, seconds, kind, door, solo = false, now }) {
     const rules = GAMES[game] ?? QUIZ;
     return new Table({
       code,
@@ -20,9 +21,14 @@ export class Table {
       solo,
       game: GAMES[game] ? game : 'quiz',
       count: rules.counts.includes(count) ? count : rules.counts[1],
+      seconds: QUIZ.seconds.includes(seconds) ? seconds : QUIZ.askMs / 1000,
+      kind: QUIZ.kinds.includes(kind) ? kind : 'mix',
+      door: DOORS.includes(door) ? door : 'open',
       phase: 'lobby',
       players: {},
       kicked: [],
+      allowed: [], // may always come back in
+      waiting: [], // at the door: { id, name }
       n: 0,
       endsAt: 0,
       emptySince: now,
@@ -38,15 +44,38 @@ export class Table {
 
   /** Says why someone cannot sit down, or nothing. */
   refuse(id) {
-    const { players, kicked, solo, hostId } = this.state;
+    const { players, kicked, solo, hostId, door, allowed } = this.state;
     if (kicked.includes(id)) return 'kicked';
     if (solo && id !== hostId) return 'solo';
+    if (door === 'shut' && id !== hostId && !allowed.includes(id)) return 'shut';
     if (!players[id] && Object.keys(players).length >= ROOM.most) return 'full';
     return null;
   }
 
+  /** Whether this person has to wait until the host lets them in. */
+  mustWait(id) {
+    const { door, hostId, allowed } = this.state;
+    return door === 'ask' && id !== hostId && !allowed.includes(id);
+  }
+
+  wait({ id, name }) {
+    const s = this.state;
+    s.waiting = [...s.waiting.filter((other) => other.id !== id), { id, name }].slice(-ROOM.most);
+  }
+
+  /** The host opens the door for someone, or sends them away. Returns the person. */
+  answerDoor(by, id, yes) {
+    const s = this.state;
+    const person = by === s.hostId && s.waiting.find((other) => other.id === id);
+    if (!person) return null;
+    s.waiting = s.waiting.filter((other) => other !== person);
+    (yes ? s.allowed : s.kicked).push(id);
+    return person;
+  }
+
   join({ id, name }, now) {
     const s = this.state;
+    if (!s.allowed.includes(id)) s.allowed.push(id);
     const back = s.players[id];
     if (back) Object.assign(back, { name, on: true });
     else s.players[id] = { id, name, on: true, score: 0, streak: 0, order: Object.keys(s.players).length };
@@ -57,6 +86,7 @@ export class Table {
 
   leave(id, now) {
     const s = this.state;
+    s.waiting = s.waiting.filter((other) => other.id !== id);
     const player = s.players[id];
     if (!player) return;
     player.on = false;
@@ -78,11 +108,16 @@ export class Table {
 
   // ---------- The host ----------
 
-  choose(by, { game, count }) {
+  /** Changes what is given, and leaves the rest. The door can be changed at any time. */
+  choose(by, { game, count, seconds, kind, door }) {
     const s = this.state;
-    if (by !== s.hostId || !['lobby', 'end'].includes(s.phase) || !GAMES[game]) return false;
-    s.game = game;
-    s.count = GAMES[game].counts.includes(count) ? count : GAMES[game].counts[1];
+    if (by !== s.hostId) return false;
+    if (DOORS.includes(door)) s.door = door;
+    if (!['lobby', 'end'].includes(s.phase)) return DOORS.includes(door);
+    if (Object.hasOwn(GAMES, game) && game !== s.game) Object.assign(s, { game, count: GAMES[game].counts[1] });
+    if (GAMES[s.game].counts.includes(count)) s.count = count;
+    if (QUIZ.seconds.includes(seconds)) s.seconds = seconds;
+    if (QUIZ.kinds.includes(kind)) s.kind = kind;
     return true;
   }
 
@@ -112,6 +147,14 @@ export class Table {
   next(by, now) {
     if (by !== this.state.hostId || this.state.phase !== 'show') return false;
     this.#advance(now);
+    return true;
+  }
+
+  /** The host ends the game early. Points that were made still count. */
+  stop(by, now) {
+    const s = this.state;
+    if (by !== s.hostId || !['ready', 'play', 'show'].includes(s.phase)) return false;
+    this.#phase('end', now, 0);
     return true;
   }
 
@@ -193,6 +236,7 @@ export class Table {
     this.state.phase = phase;
     this.state.startedAt = now;
     this.state.endsAt = ms ? now + ms : 0;
+    this.state.whole = ms;
   }
 
   #play(now) {
@@ -200,7 +244,7 @@ export class Table {
     for (const player of Object.values(s.players)) player.gained = 0;
     if (s.game === 'quiz') {
       s.answers = {};
-      this.#phase('play', now, QUIZ.askMs);
+      this.#phase('play', now, s.seconds * 1000);
     } else {
       Object.assign(s, { low: TIRO.from - 1, high: TIRO.to + 1, guesses: [], foundBy: null });
       this.#phase('play', now, TIRO.roundMs);
@@ -216,7 +260,7 @@ export class Table {
         if (given?.choice === right) {
           player.streak += 1;
           player.right += 1;
-          player.gained = speedPoints(given.ms) + streakBonus(player.streak);
+          player.gained = speedPoints(given.ms, s.seconds * 1000) + streakBonus(player.streak);
           player.score += player.gained;
         } else player.streak = 0;
       }
@@ -245,10 +289,15 @@ export class Table {
       solo: s.solo,
       game: s.game,
       count: s.count,
+      seconds: s.seconds,
+      kind: s.kind,
+      door: s.door,
       phase: s.phase,
       host: s.hostId,
       me: id,
       left: s.endsAt ? Math.max(0, s.endsAt - now) : 0,
+      whole: s.whole ?? 0,
+      waiting: id === s.hostId ? s.waiting : [],
       n: s.n,
       total: s.total ?? 0,
       players: ranking.map(({ id: pid, name, score, on, gained, won }) => ({ id: pid, name, score, on, gained, won })),

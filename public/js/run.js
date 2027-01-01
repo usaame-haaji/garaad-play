@@ -7,6 +7,7 @@ import * as sound from './sound.js';
 export async function run(app, wish) {
   if (wish.room) return app.go(`/r/${wish.room}`);
   if (wish.open) return app.open({ game: wish.open, solo: wish.solo, count: wish.count });
+  if (wish.go === 'top') return app.go('/top');
   if (wish.go) {
     if (wish.go === 'help') return toast('?quiz 10   ?tiro 5   ?solo   ?cf 50 m   ?slots 50   ?miino   ?shaqo   ?today   ?top');
     app.target = wish.go;
@@ -25,14 +26,13 @@ export async function run(app, wish) {
   return result;
 }
 
-export function commandBar(app, need) {
+export function commandBar(app) {
   const input = el('input', { value: '?', autocapitalize: 'none', autocomplete: 'off', spellcheck: false, 'aria-label': 'Amarka', enterKeyHint: 'go' });
   return el('form', { className: 'command', onsubmit: (event) => {
     event.preventDefault();
     const wish = parse(input.value);
     if (!wish) return toast('Amarkaas ma garan. Isku day ?quiz 10');
-    if (!app.me && !wish.room) return need();
-    input.value = '?';
-    return run(app, wish);
-  } }, input, key('Dir', null, { look: 'yellow', type: 'submit' }));
+    const go = () => { input.value = '?'; return run(app, wish); };
+    return app.me || wish.room || wish.go === 'top' ? go() : app.need(go);
+  } }, input, key('Dir', null, { look: 'mango', type: 'submit' }));
 }

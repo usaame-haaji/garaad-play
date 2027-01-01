@@ -1,5 +1,3 @@
-import { QUIZ, TIRO } from './rules.js';
-
 export { Bank } from './bank.js';
 export { Room } from './room.js';
 
@@ -66,9 +64,8 @@ async function api(request, env) {
   }
   if (!player) return json({ error: 'who' }, 401);
   if (path === 'room') {
-    const counts = { quiz: QUIZ.counts, tiro: TIRO.counts };
-    const game = Object.hasOwn(counts, body.game) ? body.game : 'quiz';
-    const wish = { game, hostId: player.id, solo: body.solo === true && game === 'quiz', count: counts[game].includes(body.count) ? body.count : undefined };
+    const game = body.game === 'tiro' ? 'tiro' : 'quiz';
+    const wish = { game, hostId: player.id, solo: body.solo === true && game === 'quiz', count: body.count, seconds: body.seconds, kind: body.kind, door: body.door };
     for (let tries = 0; tries < 12; tries += 1) {
       const code = String(10_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90_000));
       if (await roomOf(code).open({ ...wish, code })) return json({ code });

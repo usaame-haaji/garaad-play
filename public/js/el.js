@@ -8,7 +8,7 @@ export function el(tag, props = {}, ...children) {
     else if (key.includes('-') || key === 'role') node.setAttribute(key, value);
     else node[key] = value;
   }
-  node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
+  node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false && child !== ''));
   return node;
 }
 

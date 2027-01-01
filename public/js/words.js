@@ -33,11 +33,23 @@ export function oops({ error, left, name }) {
 }
 
 export const NO_ENTRY = {
-  gone: ['Qolkan ma jiro', 'Wuu xirmay, ama lambarka ayaa khaldan.'],
-  kicked: ['Qolka waa lagaa saaray', 'Mid kale fur, ama qol kale gal.'],
+  gone: ['Code-kan qol kuma jiro', 'Qolku wuu xirmay, ama code-ka ayaa khaldan.'],
+  closed: ['Qolku wuu xirmay', 'Hoggaamiyaha ayaa xiray. Coins-kii aad heshay way kuu jiraan.'],
+  kicked: ['Qolka waa lagaa saaray', 'Mid kale fur, ama code kale ku biir.'],
+  refused: ['Hoggaamiyuhu kuma oggolaan', 'Mid kale fur, ama code kale ku biir.'],
+  shut: ['Qolku wuu xiran yahay', 'Hoggaamiyuhu dad cusub ma soo gelinayo.'],
   full: ['Qolku waa buuxaa', '100 qof ayaa ugu badan.'],
-  solo: ['Qof keligiis ayaa ciyaaraya', 'Qol adiga kuu gaar ah fur.'],
+  solo: ['Qof keligiis ayaa ciyaaraya', 'Ciyaar adiga kuu gaar ah fur.'],
 };
+
+/** Who may come in. */
+export const DOORS = { open: 'Qof kasta', ask: 'Aniga ayaa oggolaanaya', shut: 'Cidna' };
+export const DOORS_ABOUT = {
+  open: 'Qof kasta oo code-ka haysta toos ayuu u soo gelayaa. Waad saari kartaa.',
+  ask: 'Qof kasta albaabka ayuu sugayaa ilaa aad oggolaato.',
+  shut: 'Kuwa gudaha jira way ku noqon karaan, laakiin qof cusub ma soo geli karo.',
+};
+export const KINDS = { mix: 'Isku dhafan', know: 'Aqoon guud', sums: 'Xisaab' };
 
 export const JOBS = [
   'Bajaaj ayaad wadday', 'Shaah ayaad ka iibisay Xamar Weyne', 'Website ayaad dhistay', 'Kalluun ayaad ka soo qaadday Liido',

@@ -1,5 +1,4 @@
-import { api } from './api.js';
-import { el, key, number, toast, waitText } from './el.js';
+import { el, key, number, waitText } from './el.js';
 import { run } from './run.js';
 import * as sound from './sound.js';
 
@@ -26,8 +25,8 @@ export function coins(app) {
     today.textContent = me.today ? 'Hadiyadda maanta' : 'Hadiyadda waad qaadatay';
   };
   const does = async (wish) => { const result = await run(app, wish); show(); return result; };
-  const work = key('', () => does({ act: 'work' }), { look: 'green' });
-  const today = key('', () => does({ act: 'today' }), { look: 'yellow' });
+  const work = key('', () => does({ act: 'work' }), { look: 'mint' });
+  const today = key('', () => does({ act: 'today' }), { look: 'mango' });
 
   // ---------- Heads or tails ----------
   const flipBet = bet(app);
@@ -49,7 +48,7 @@ export function coins(app) {
     }
     sides.forEach((button) => { button.disabled = false; });
   };
-  const sides = [key('Madax', () => flip('m'), { look: 'yellow' }), key('Xarash', () => flip('x'), { look: 'coral' })];
+  const sides = [key('Madax', () => flip('m'), { look: 'mango' }), key('Xarash', () => flip('x'), { look: 'coral' })];
 
   // ---------- Slots ----------
   const slotBet = bet(app);
@@ -74,7 +73,7 @@ export function coins(app) {
       await sleep(500);
     }
     pull.disabled = false;
-  }, { look: 'green', className: 'big' });
+  }, { look: 'mint', className: 'big' });
 
   // ---------- Mines ----------
   const mineSay = el('p', { className: 'say', 'aria-live': 'polite' });
@@ -87,14 +86,14 @@ export function coins(app) {
     field.replaceChildren(...Array.from({ length: 20 }, (_, at) => {
       const value = over ? over.tiles[at] : open.get(at);
       const seen = value !== undefined;
-      return key(seen ? (value ? `${value}` : '💥') : '', () => dig(at), { look: seen ? (value ? 'green' : 'coral') : 'white', disabled: seen || !game, 'aria-label': seen ? undefined : `God ${at + 1}` });
+      return key(seen ? (value ? `${value}` : '💥') : '', () => dig(at), { look: seen ? (value ? 'mint' : 'coral') : 'white', disabled: seen || !game, 'aria-label': seen ? undefined : `God ${at + 1}` });
     }));
     if (game) {
       mineSay.textContent = game.prize ? `${game.prize} Coins ayaad haysaa. Ma sii wadaysaa?` : 'God fur.';
-      mineKey.replaceChildren(key(game.prize ? `Qaado ${game.prize} Coins` : 'Qaado', stop, { look: 'yellow', className: 'big', disabled: !game.prize }));
+      mineKey.replaceChildren(key(game.prize ? `Qaado ${game.prize} Coins` : 'Qaado', stop, { look: 'mango', className: 'big', disabled: !game.prize }));
     } else {
       if (!over) mineSay.textContent = '4 ka mid ah 20-ka god miino ayaa ku jirta. Bilaash waa.';
-      mineKey.replaceChildren(key(app.me.mineIn > 0 ? 'Mid kale' : 'Bilow', async () => { if (await app.act({ act: 'mine' })) mines(); }, { look: 'green', className: 'big' }));
+      mineKey.replaceChildren(key(app.me.mineIn > 0 ? 'Mid kale' : 'Bilow', async () => { if (await app.act({ act: 'mine' })) mines(); }, { look: 'mint', className: 'big' }));
     }
   };
   const dig = async (at) => {
@@ -110,47 +109,18 @@ export function coins(app) {
 
   // ---------- The bank ----------
   const bankBet = bet(app, 100);
-  // ---------- The richest ----------
-  const lists = el('div', { className: 'lists' });
-  const top = async () => {
-    const { rich = [], wise = [], rank } = await api('GET', 'top');
-    const list = (title, rows, act) => el('div', {}, el('h3', { textContent: title }), rows.length ? el('ol', { className: 'ranking' }, rows.map(({ id, name, amount }, i) => el('li', { className: id === app.me.id ? 'me' : '' },
-      el('b', { textContent: i + 1 }), el('span', { textContent: name }), el('strong', { textContent: number(amount) }),
-      act && id !== app.me.id && el('span', { className: 'acts' },
-        key('Dhac', () => rob(id, name), { look: 'coral', 'aria-label': `${name} dhac` }),
-        key('Sii', () => give(id, name), { 'aria-label': `${name} Coins sii` }))))) : el('p', { textContent: 'Weli cidna kuma jirto.' }));
-    lists.replaceChildren(list('Hodanka', rich, true), list('IQ', wise), rank && el('p', { textContent: `Liiska hodanka waxaad ka tahay kaalinta ${rank}aad.` }));
-  };
-  const rob = async (to, name) => {
-    if (!confirm(`${name} ma dhacaysaa? Haddii lagu qabto 20% Coins-ka jeebkaaga ayaad bixinaysaa.`)) return;
-    const result = await app.act({ act: 'rob', to });
-    if (!result) return;
-    toast(result.change > 0 ? `Waad ka fakatay! +${number(result.change)} Coins` : `Waa lagu qabtay! ${number(result.change)} Coins`);
-    (result.change > 0 ? sound.win : sound.bad)();
-    show();
-    top();
-  };
-  const give = async (to, name) => {
-    const amount = Number(prompt(`Immisa Coins ayaad ${name} siinaysaa?`, '100'));
-    if (!amount) return;
-    const result = await app.act({ act: 'give', to, amount });
-    if (result) { toast(`${number(result.given)} Coins ayaad ${result.name} siisay`); show(); top(); }
-  };
-
   const part = (id, title, ...inside) => el('section', { id }, el('h2', { textContent: title }), ...inside);
-  const node = el('main', { className: 'coins' },
+  const node = el('main', { className: 'page coins' },
     el('h1', { textContent: 'Coins-kaaga' }), money,
     el('div', { className: 'two' }, work, today),
     el('div', { className: 'tables' },
       part('flip', 'Madax ama xarash', coin, flipSay, flipBet.node, el('div', { className: 'two' }, sides)),
       part('slots', 'Slots', el('div', { className: 'reels', 'aria-hidden': 'true' }, reels), slotSay, slotBet.node, pull, el('p', { className: 'odds', textContent: '100 jeer: 76 waa khasaare, 20 waa 2 jeer, 3 waa 5 jeer, 1 waa 10 jeer.' })),
       part('mine', 'Miino', field, mineSay, mineKey),
-      part('bank', 'Bangiga', el('p', { textContent: 'Coins-ka bangiga ku jira lama dhici karo.' }), bankBet.node, el('div', { className: 'two' }, key('Dhig', () => does({ act: 'put', amount: bankBet.value() }), { look: 'green' }), key('La bax', () => does({ act: 'take', amount: bankBet.value() }))))),
-    part('top', 'Kuwa ugu sarreeya', lists),
+      part('bank', 'Bangiga', el('p', { textContent: 'Coins-ka bangiga ku jira lama dhici karo.' }), bankBet.node, el('div', { className: 'two' }, key('Dhig', () => does({ act: 'put', amount: bankBet.value() }), { look: 'mint' }), key('La bax', () => does({ act: 'take', amount: bankBet.value() }))))),
     el('p', { className: 'odds', textContent: 'Coins-ku waa ciyaar. Lama iibsado, lacag dhab ahna laguma beddelo.' }));
   show();
   mines();
-  top();
   if (app.target) {
     const { target } = app;
     app.target = null;

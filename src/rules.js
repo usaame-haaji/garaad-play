@@ -1,6 +1,8 @@
 /** The numbers of every game, in one place. Most of them come from Garaad Bot. */
 export const QUIZ = {
   counts: [5, 10, 15, 25],
+  seconds: [10, 18, 30],
+  kinds: ['mix', 'know', 'sums'], // one sum in five, none, or only sums
   readyMs: 3000,
   askMs: 18_000,
   showMs: 6000,
@@ -43,9 +45,12 @@ export const COINS = {
   mineWaitMs: 3 * 60_000,
 };
 
+/** Who may come into a room: everyone with the code, only those the host lets in, or nobody new. */
+export const DOORS = ['open', 'ask', 'shut'];
+
 /** What a right answer is worth: everything in the first five seconds, then less and less. */
-export function speedPoints(ms) {
-  const { fastMs, askMs, most, least } = QUIZ;
+export function speedPoints(ms, askMs = QUIZ.askMs) {
+  const { fastMs, most, least } = QUIZ;
   if (ms <= fastMs) return most;
   const late = Math.min(1, (ms - fastMs) / (askMs - fastMs));
   return Math.round(most - late * (most - least));

@@ -1,13 +1,21 @@
-import { connect } from './api.js';
+import { api, connect } from './api.js';
 import { el, key, number, toast } from './el.js';
-import { enter } from './enter.js';
-import { GAMES, NO_ENTRY, oops } from './words.js';
+import { dialog, enter } from './enter.js';
+import { face } from './face.js';
+import { settings } from './settings.js';
+import { DOORS_ABOUT, GAMES, NO_ENTRY, oops } from './words.js';
 import * as sound from './sound.js';
 
 /** A room shows what the server says. Each part is drawn once and then only updated, so that no press is lost. */
 export function room(app, code) {
   const node = el('main', { className: 'room' });
-  const plain = (title, text, ...more) => node.replaceChildren(el('div', { className: 'plain' }, el('h1', { textContent: title }), text && el('p', { textContent: text }), ...more));
+  const plain = (title, text, ...more) => {
+    part?.close?.();
+    bar = part = drawn = undefined;
+    node.className = 'room';
+    node.replaceChildren(el('div', { className: 'plain panel' }, el('h1', { textContent: title }), text && el('p', { textContent: text }), ...more));
+  };
+  let bar;
   let line;
   let part;
   let drawn;
@@ -22,28 +30,40 @@ export function room(app, code) {
         if (!on) lost = setTimeout(() => { node.classList.add('offline'); toast('Internet-ku wuu go\'ay. Dib ayaan u xirayaa…'); }, 1500);
       },
       onmessage: (message) => {
-        if (message.t === 'no') return plain(...NO_ENTRY[message.why], key('Bogga hore', () => app.go('/'), { look: 'yellow' }));
+        if (message.t === 'no') {
+          document.querySelector('dialog')?.close();
+          return plain(...(NO_ENTRY[message.why] ?? NO_ENTRY.gone), key('Bogga hore', () => app.go('/'), { look: 'mango', className: 'big' }));
+        }
+        if (message.t === 'wait') return plain('Albaabka ayaad taagan tahay', `Sug, ${message.host ?? 'hoggaamiyaha'} ayaa ku oggolaanaya.`, el('div', { className: 'dots', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')), exit(app));
         if (message.t === 'answered' || message.t === 'mine') return part?.hear?.(message);
         if (message.t === 'oops') return toast(oops({ error: message.why }));
         if (message.t !== 'table') return undefined;
+        bar ??= roombar(line, app);
         const name = [message.phase, message.n, message.game].join();
         if (name !== drawn) {
           part?.close?.();
           drawn = name;
           const make = { lobby, ready, end, play: message.game === 'quiz' ? ask : hunt, show: message.game === 'quiz' ? answer : found }[message.phase];
           part = make(message, line, app);
-          node.replaceChildren(part.node);
-          node.className = `room ${message.phase}`;
+          node.replaceChildren(bar.node, part.node);
+          node.className = `room is-${message.phase}`;
           scrollTo(0, 0);
         }
         part.update?.(message);
+        bar.update(message);
         return undefined;
       },
     });
   };
   if (app.me) begin();
   else {
-    plain('Waa lagu casuumay', 'Naanays qor, kadibna toos ayaad qolka u gelaysaa.', enter(app, app.draw, 'Gal qolka'));
+    const invited = async () => {
+      const { room: info } = await api('GET', `room/${code}`);
+      if (!info) return plain(...NO_ENTRY.gone, key('Bogga hore', () => app.go('/'), { look: 'mango', className: 'big' }));
+      if (info.solo) return plain(...NO_ENTRY.solo, key('Bogga hore', () => app.go('/'), { look: 'mango', className: 'big' }));
+      return plain(`${info.host ?? 'Saaxiibkaa'} ayaa kugu casuumay`, `${GAMES[info.game].name}. ${info.here} qof ayaa gudaha ku jira. Naanays qor oo ku biir.`, enter(app, app.draw, 'Ku biir'));
+    };
+    invited();
   }
   return { node, close: () => { clearTimeout(lost); part?.close?.(); line?.close(); } };
 }
@@ -52,43 +72,89 @@ const person = (view, id) => view.players.find((player) => player.id === id);
 const isHost = (view) => view.host === view.me;
 const exit = (app) => key('Ka bax', () => app.go('/'), { look: 'quiet' });
 
+/** Who is here and who is at the door. The host can let in, refuse and remove. */
+function people(line) {
+  const door = el('section', { className: 'door' });
+  const title = el('h2');
+  const list = el('ul', { className: 'people' });
+  const node = el('div', { className: 'crowd' }, door, el('section', {}, title, list));
+  return { node, update: (view) => {
+    const mine = isHost(view);
+    door.hidden = !view.waiting.length;
+    door.replaceChildren(el('h2', { textContent: `${view.waiting.length} qof ayaa albaabka taagan` }), el('ul', {}, view.waiting.map(({ id, name }) => el('li', {}, face(id), el('span', { textContent: name }),
+      key('Oggolow', () => line.send({ t: 'door', id, yes: true }), { look: 'mint' }), key('Diid', () => line.send({ t: 'door', id, yes: false }), { look: 'coral' })))));
+    title.textContent = view.players.length === 1 ? 'Adiga keliya ayaa jooga' : `${view.players.length} qof ayaa jooga`;
+    list.replaceChildren(...view.players.map(({ id, name, on }) => el('li', { className: `${id === view.me ? 'me' : ''} ${on ? '' : 'away'}` }, face(id, 'large'), el('span', { textContent: name }), id === view.host && el('small', { textContent: 'Hoggaamiye' }),
+      mine && id !== view.me && el('button', { type: 'button', textContent: 'Saar', 'aria-label': `${name} ka saar`, onclick: () => confirm(`${name} ma ka saaraysaa qolka? Dib uma soo geli karo.`) && line.send({ t: 'kick', id }) }))));
+  } };
+}
+
+/** Always at the top of a room: the code, the people, and the keys of the host. */
+function roombar(line, app) {
+  let view;
+  let crowd;
+  const code = el('b');
+  const who = key('', () => {
+    crowd = people(line);
+    crowd.update(view);
+    dialog('Dadka qolka', () => crowd.node).addEventListener('close', () => { crowd = null; });
+  }, { look: 'quiet' });
+  const stop = key('Jooji', () => confirm('Ciyaarta ma joojinaysaa? Natiijada hadda ayaa soo baxaysa.') && line.send({ t: 'stop' }), { look: 'quiet' });
+  const shut = key('Xir qolka', () => confirm('Qolka ma xiraysaa? Qof walba wuu ka baxayaa.') && line.send({ t: 'close' }), { look: 'coral' });
+  const leave = key('Ka bax', () => app.go('/'), { look: 'quiet' });
+  const node = el('div', { className: 'roombar' }, el('p', {}, el('span', { textContent: 'Code ' }), code), who, stop, shut, leave);
+  return { node, update: (now) => {
+    view = now;
+    const mine = isHost(now);
+    const playing = ['ready', 'play', 'show'].includes(now.phase);
+    code.textContent = now.code;
+    node.hidden = now.solo && !playing;
+    node.firstChild.hidden = now.solo || now.phase === 'lobby';
+    who.hidden = now.solo || now.phase === 'lobby';
+    who.textContent = now.waiting.length ? `${now.players.length} qof, ${now.waiting.length} albaabka` : `${now.players.length} qof`;
+    who.classList.toggle('mango', now.waiting.length > 0);
+    stop.hidden = !mine || !playing;
+    shut.hidden = !mine || now.solo || playing;
+    leave.hidden = mine && !now.solo;
+    crowd?.update(now);
+  } };
+}
+
 // ---------- Before the game ----------
 
 function lobby(first, line, app) {
   const url = `${location.origin}/r/${first.code}`;
-  const text = `Kaalay 252 Gamers! Qolka ${first.code}: ${url}`;
-  const copy = async () => { try { await navigator.clipboard.writeText(url); toast('Link-ga waa la koobiyeeyay'); } catch { prompt('Link-ga koobi garee', url); } };
-  const share = async () => { if (!navigator.share) return copy(); try { await navigator.share({ title: '252 Gamers', text: `Kaalay 252 Gamers! Qolka ${first.code}`, url }); } catch { /* Closed again. */ } return undefined; };
-  const people = el('ul', { className: 'people' });
-  const count = el('h2');
-  const control = el('div', { className: 'control' });
-  const node = el('div', { className: 'lobby' },
+  const words = `252 Gamers ila ciyaar! Code-ku waa ${first.code}.`;
+  const copy = (text, said) => async () => { try { await navigator.clipboard.writeText(text); toast(said); } catch { prompt('Koobi garee', text); } };
+  const copyLink = copy(`${words} ${url}`, 'Code-ka iyo link-ga waa la koobiyeeyay');
+  const share = async () => { if (!navigator.share) return copyLink(); try { await navigator.share({ title: '252 Gamers', text: words, url }); } catch { /* Closed again. */ } return undefined; };
+  const control = el('div', { className: 'panel control' });
+  const crowd = people(line);
+  const node = el('div', { className: 'lobby' }, el('div', { className: 'side' },
     el('section', { className: 'invite' },
-      el('p', { textContent: 'Qolka' }),
-      el('h1', { className: 'code', 'aria-label': `252 ${first.code}` }, el('span', { textContent: '252-' }), [...first.code].map((digit) => el('b', { textContent: digit }))),
-      el('div', { className: 'two' }, key('U dir group-ka', share, { look: 'yellow' }), key('Link-ga koobi', copy)),
-      el('p', { className: 'unseen', textContent: text })),
-    control,
-    el('section', {}, count, people),
-    exit(app));
+      el('h1', { textContent: 'Code-ka qolka' }),
+      el('p', { className: 'ticket', 'aria-label': first.code }, [...first.code].map((digit) => el('b', { textContent: digit }))),
+      el('p', { textContent: 'Saaxiibbadu code-kan bogga hore ha ku qoraan, ama link-ga u dir.' }),
+      el('div', { className: 'two' }, key('U dir group-ka', share, { look: 'mango' }), key('Code-ka koobi', copy(first.code, 'Code-ka waa la koobiyeeyay')))),
+    crowd.node), control);
   let shown;
   const update = (view) => {
-    count.textContent = view.players.length === 1 ? 'Adiga keliya ayaa jooga' : `${view.players.length} qof ayaa jooga`;
-    people.replaceChildren(...view.players.map(({ id, name }) => el('li', { className: id === view.me ? 'me' : '' }, name, id === view.host && el('small', { textContent: 'hoggaamiye' }),
-      isHost(view) && id !== view.me && el('button', { type: 'button', textContent: '✕', 'aria-label': `${name} ka saar`, onclick: () => confirm(`${name} ma ka saaraysaa qolka?`) && line.send({ t: 'kick', id }) }))));
-    const now = [isHost(view), view.game, view.count, view.host, person(view, view.host)?.name].join();
+    crowd.update(view);
+    const now = [isHost(view), view.game, view.count, view.seconds, view.kind, view.door, person(view, view.host)?.name].join();
     if (now === shown) return;
     shown = now;
-    const { name, unit, counts, about } = GAMES[view.game];
+    const { name, unit, about } = GAMES[view.game];
+    const change = (what) => line.send({ t: 'choose', ...what });
     control.replaceChildren(...(isHost(view) ? [
-      el('div', { className: 'pick', role: 'group', 'aria-label': 'Ciyaarta' }, Object.entries(GAMES).map(([game, { name: label }]) => key(label, () => line.send({ t: 'choose', game }), { 'aria-pressed': String(game === view.game) }))),
-      el('p', { textContent: about }),
-      el('div', { className: 'pick small', role: 'group', 'aria-label': unit }, counts.map((n) => key(`${n}`, () => line.send({ t: 'choose', game: view.game, count: n }), { 'aria-pressed': String(n === view.count) })), el('span', { textContent: unit })),
-      key('Bilow', () => line.send({ t: 'start' }), { look: 'green', className: 'big' }),
+      el('div', { className: 'choices', role: 'group', 'aria-label': 'Ciyaarta' }, Object.entries(GAMES).map(([game, { name: label }]) => el('button', { type: 'button', className: `choice ${game}`, 'aria-pressed': String(game === view.game), onclick: () => change({ game }) }, el('img', { src: `/images/games/${game}.svg`, alt: '', width: 400, height: 240 }), el('b', { textContent: label })))),
+      ...settings(view, change),
+      el('p', { className: 'note', textContent: DOORS_ABOUT[view.door] }),
+      key('Bilow', () => line.send({ t: 'start' }), { look: 'mint', className: 'big start' }),
     ] : [
+      el('img', { className: 'picture', src: `/images/games/${view.game}.svg`, alt: '', width: 400, height: 240 }),
       el('h2', { textContent: `${name}, ${view.count} ${unit}` }),
       el('p', { textContent: about }),
-      el('p', { className: 'wait', textContent: `Sug inta ${person(view, view.host)?.name ?? 'hoggaamiyuhu'} bilaabayo` }),
+      el('p', { className: 'wait' }, `Sug inta ${person(view, view.host)?.name ?? 'hoggaamiyuhu'} riixayo Bilow`, el('span', { className: 'dots', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'))),
     ]));
   };
   return { node, update };
@@ -126,13 +192,13 @@ function clock(view, whole) {
   return { node, close: () => clearInterval(timer) };
 }
 
-const LOOKS = ['yellow', 'coral', 'green', 'white'];
+const LOOKS = ['sky', 'coral', 'mint', 'white'];
 const progress = (view) => el('p', { className: 'progress', textContent: `${view.n + 1} / ${view.total}` });
 
 // ---------- Questions ----------
 
 function ask(view, line) {
-  const time = clock(view, 18_000);
+  const time = clock(view, view.whole);
   const status = el('p', { className: 'status', 'aria-live': 'polite' });
   let here = view.players.length;
   const keys = view.question.options.map((text, at) => key([el('small', { textContent: at + 1 }), el('span', { textContent: text })], () => {
@@ -158,10 +224,10 @@ function ranking(view, { most = 5 } = {}) {
   const rows = view.players.slice(0, most).map((player, i) => [player, i]);
   if (at >= most) rows.push([view.players[at], at]);
   return el('ol', { className: 'ranking' }, rows.map(([player, i]) => el('li', { className: `${player.id === view.me ? 'me' : ''} ${player.on ? '' : 'away'}` },
-    el('b', { textContent: i + 1 }), el('span', { textContent: player.name }), player.gained ? el('small', { textContent: `+${player.gained}` }) : null, el('strong', { textContent: number(player.score) }))));
+    el('b', { textContent: i + 1 }), face(player.id), el('span', { textContent: player.name }), player.gained ? el('small', { textContent: `+${player.gained}` }) : null, el('strong', { textContent: number(player.score) }))));
 }
 
-const onward = (view, line) => isHost(view) && key(view.n + 1 < view.total ? 'Sii wad' : 'Natiijada', () => line.send({ t: 'next' }), { look: 'yellow', className: 'big' });
+const onward = (view, line) => isHost(view) && key(view.n + 1 < view.total ? 'Sii wad' : 'Natiijada', () => line.send({ t: 'next' }), { look: 'mango', className: 'big' });
 
 function answer(view, line) {
   const me = person(view, view.me);
@@ -181,7 +247,7 @@ function answer(view, line) {
 // ---------- Tiro Qabso ----------
 
 function hunt(view, line) {
-  const time = clock(view, 60_000);
+  const time = clock(view, view.whole);
   const low = el('b');
   const high = el('b');
   const typed = el('output', { 'aria-live': 'polite' });
@@ -202,7 +268,7 @@ function hunt(view, line) {
     show();
   };
   const pad = [...'123456789*0#'].map((sign) => key(sign === '*' ? '⌫' : sign === '#' ? 'Dir' : sign, null, {
-    look: sign === '#' ? 'green' : sign === '*' ? 'quiet' : 'white',
+    look: sign === '#' ? 'mint' : sign === '*' ? 'quiet' : 'white',
     'aria-label': sign === '*' ? 'Tirtir' : sign === '#' ? 'Dir' : sign,
     onpointerdown: (event) => { event.preventDefault(); press(sign); },
     onkeydown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); press(sign); } },
@@ -248,6 +314,8 @@ function found(view, line) {
 
 // ---------- After the game ----------
 
+const confetti = () => el('div', { className: 'confetti', 'aria-hidden': 'true' }, Array.from({ length: 40 }, (_, i) => el('i', { style: `left:${(i * 37) % 100}%;--c:var(--${['mango', 'coral', 'mint', 'sky'][i % 4]});animation-delay:${(i * 83) % 900}ms;--turn:${(i * 97) % 720}deg` })));
+
 function end(view, line, app) {
   const me = person(view, view.me);
   const at = view.players.findIndex(({ id }) => id === view.me);
@@ -261,8 +329,9 @@ function end(view, line, app) {
   let host;
   return {
     node: el('div', { className: 'end' },
+      at === 0 && !view.solo && confetti(),
       el('h1', { textContent: view.solo ? `${me?.score ?? 0} dhibcood` : at === 0 ? 'Adigaa guulaystay!' : `${steps[0].name} ayaa guulaystay` }),
-      !view.solo && el('ol', { className: 'podium' }, [1, 0, 2].filter((i) => steps[i]).map((i) => el('li', { className: `place${i + 1}` }, el('span', { textContent: steps[i].name }), el('div', {}, el('b', { textContent: i + 1 }), el('small', { textContent: number(steps[i].score) }))))),
+      !view.solo && el('ol', { className: 'podium' }, [1, 0, 2].filter((i) => steps[i]).map((i) => el('li', { className: `place${i + 1}` }, face(steps[i].id, 'large'), el('span', { textContent: steps[i].name }), el('div', {}, el('b', { textContent: i + 1 }), el('small', { textContent: number(steps[i].score) }))))),
       me?.won && me.score > 0 && el('p', { className: 'won' }, me.won.coins ? `+${number(me.won.coins)} Coins` : 'Maanta Coins-ka ciyaaraha waad dhammaysatay', me.won.iq ? ` iyo +${me.won.iq} IQ` : ''),
       !view.solo && view.players.length > 3 && ranking(view, { most: 20 }),
       control,
@@ -270,7 +339,7 @@ function end(view, line, app) {
     update: (now) => {
       if (host === now.host) return;
       host = now.host;
-      control.replaceChildren(isHost(now) ? key('Mar kale', () => line.send({ t: 'again' }), { look: 'yellow', className: 'big' }) : el('p', { className: 'wait', textContent: `Sug inta ${person(now, now.host)?.name ?? 'hoggaamiyuhu'} mid kale furayo` }));
+      control.replaceChildren(isHost(now) ? key('Mar kale', () => line.send({ t: 'again' }), { look: 'mango', className: 'big' }) : el('p', { className: 'wait', textContent: `Sug inta ${person(now, now.host)?.name ?? 'hoggaamiyuhu'} mid kale furayo` }));
     },
   };
 }

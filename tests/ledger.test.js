@@ -113,6 +113,8 @@ test('a game has one sum in five, and a group is not asked the same question aga
     assert.equal(questions.filter(([text]) => isSum(text)).length, 2);
     for (const [text] of questions) { assert.ok(!seen.has(text), text); seen.add(text); }
   }
+  assert.ok(ledger.pick(['ayaan'], 10, 'know').every(([text]) => !isSum(text)));
+  assert.ok(ledger.pick(['ayaan'], 10, 'sums').every(([text]) => isSum(text)));
   // All general questions are used up after a while. Then they start again.
   for (let game = 0; game < 30; game += 1) assert.equal(new Set(ledger.pick(['ayaan', 'cali'], 25).map(([text]) => text)).size, 25);
 });

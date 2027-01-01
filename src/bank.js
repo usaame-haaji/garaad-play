@@ -13,7 +13,7 @@ export class Bank extends DurableObject {
   knows(id, secret) { return this.ledger.knows(id, secret); }
   me(id) { return this.ledger.me(id); }
   top(id) { return this.ledger.top(id); }
-  pick(ids, count) { return this.ledger.pick(ids, count); }
+  pick(ids, count, kind) { return this.ledger.pick(ids, count, kind); }
   pay(rewards) { return this.ledger.pay(rewards); }
   do(id, wish) { return this.ledger.do(id, wish); }
 }
