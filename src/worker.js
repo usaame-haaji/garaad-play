@@ -1,5 +1,6 @@
 export { Bank } from './bank.js';
 export { Room } from './room.js';
+import { GAMES } from '../public/js/games.js';
 
 const YEAR = 31_536_000;
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { 'cache-control': 'no-store', ...headers } });
@@ -63,9 +64,12 @@ async function api(request, env) {
     return json({ me }, 200, { 'set-cookie': `p=${id}.${secret}; Path=/; Max-Age=${YEAR}; HttpOnly; SameSite=Lax${secure}` });
   }
   if (!player) return json({ error: 'who' }, 401);
+  if (path === 'leave') {
+    await bank.forget(player.id);
+    return json({ me: null }, 200, { 'set-cookie': `p=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}` });
+  }
   if (path === 'room') {
-    const game = body.game === 'tiro' ? 'tiro' : 'quiz';
-    const wish = { game, hostId: player.id, solo: body.solo === true && game === 'quiz', count: body.count, seconds: body.seconds, kind: body.kind, door: body.door };
+    const wish = { game: String(body.game), set: body.set && typeof body.set === 'object' ? body.set : {}, door: body.door, hostId: player.id };
     for (let tries = 0; tries < 12; tries += 1) {
       const code = String(10_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90_000));
       if (await roomOf(code).open({ ...wish, code })) return json({ code });
@@ -76,9 +80,26 @@ async function api(request, env) {
   return json({ error: 'nothing' }, 404);
 }
 
+/** Gives each game its own title and description, for search engines and for a link in a chat. */
+async function page(request, env) {
+  const url = new URL(request.url);
+  const game = GAMES[/^\/g\/(\w+)\/?$/.exec(url.pathname)?.[1]];
+  const response = await env.ASSETS.fetch(new Request(new URL('/', url), request));
+  if (!response.headers.get('content-type')?.includes('html')) return response;
+  const [, code] = /^\/r\/(\d{5})\/?$/.exec(url.pathname) ?? [];
+  const title = game ? `${game.name[0]} (${game.name[1]}), Garaad Play` : code ? `Join room ${code} on Garaad Play` : 'Top players, Garaad Play';
+  const about = game ? `${game.line[0]} ${game.steps[0][0]} Free, in English and Somali.` : code ? 'Choose a nickname and play with your group.' : 'The highest IQ, the most Coins and the most games played.';
+  const text = (value) => ({ element: (node) => { node.setInnerContent(value); } });
+  const content = (value) => ({ element: (node) => { node.setAttribute('content', value); } });
+  const here = `https://garaadplay.usaamehaji10.workers.dev${url.pathname.replace(/\/$/, '')}`;
+  return new HTMLRewriter().on('title', text(title)).on('meta[name=description], meta[property="og:description"]', content(about)).on('meta[property="og:title"]', content(title)).on('meta[property="og:url"]', content(here))
+    .on('link[rel=canonical]', { element: (node) => { node.setAttribute('href', here); } }).transform(response);
+}
+
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname.startsWith('/api/')) return api(request, env);
-    return env.ASSETS.fetch(request);
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith('/api/')) return api(request, env);
+    return /^\/(g|r|top)\b/.test(pathname) ? page(request, env) : env.ASSETS.fetch(request);
   },
 };

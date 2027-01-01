@@ -2,14 +2,19 @@ import { DurableObject } from 'cloudflare:workers';
 import { Table } from './table.js';
 import { reward } from './rules.js';
 
+/** Cards and secrets need better dice than Math.random. */
+const dice = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+
 /** One group. It sleeps between messages, so a quiet room costs nothing; its table is saved after every change. */
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
-      const state = await ctx.storage.get('table');
-      this.table = state ? new Table(state) : null;
+      let state = await ctx.storage.get('table');
+      // A room from before the many games cannot be read any more.
+      if (state && !state.set) { await ctx.storage.deleteAll(); state = null; }
+      this.table = state ? new Table(state, dice) : null;
     });
   }
 
@@ -19,15 +24,15 @@ export class Room extends DurableObject {
 
   async open(wish) {
     if (this.table) return false;
-    this.table = Table.create({ ...wish, now: Date.now() });
+    this.table = Table.create({ ...wish, now: Date.now() }, dice);
     await this.#save();
     return true;
   }
 
   info() {
     if (!this.table) return null;
-    const { game, phase, solo, hostId, players } = this.table.state;
-    return { game, phase, solo, here: this.table.here.length, host: players[hostId]?.name ?? null };
+    const { game, phase, hostId, players } = this.table.state;
+    return { game, phase, solo: this.table.game.max === 1, here: this.table.here.length, host: players[hostId]?.name ?? null };
   }
 
   /** The Worker has already checked who this is. */
@@ -44,59 +49,55 @@ export class Room extends DurableObject {
     const now = Date.now();
     if (this.table.mustWait(id)) this.table.wait({ id, name });
     else this.table.join({ id, name }, now);
-    if (this.table.state.solo && this.table.state.phase === 'lobby') await this.#start(now);
+    if (this.table.game.max === 1 && this.table.state.phase === 'lobby') await this.#start(id, now);
     await this.#changed();
     return new Response(null, { status: 101, webSocket: client });
   }
 
   async webSocketMessage(ws, raw) {
     const [id] = this.ctx.getTags(ws);
-    if (!this.table || typeof raw !== 'string' || raw.length > 300) return;
+    if (!this.table || typeof raw !== 'string' || raw.length > 900) return;
     let wish;
     try { wish = JSON.parse(raw); } catch { return; }
+    if (!wish || typeof wish !== 'object') return;
     const { table } = this;
     const now = Date.now();
     table.tick(now);
-    if (wish.t === 'answer') {
-      if (!table.answer(id, wish.choice, now)) return;
-      // Only a number changed for the others, unless this was the last answer.
-      if (table.state.phase === 'play') {
-        await this.#save();
-        ws.send(JSON.stringify({ t: 'mine', choice: wish.choice }));
-        this.#tell({ t: 'answered', answered: Object.keys(table.state.answers).length });
-        return;
-      }
-    } else if (wish.t === 'guess') {
-      const result = table.guess(id, wish.value, now);
-      if (!result || result.error) { ws.send(JSON.stringify({ t: 'oops', why: result?.error ?? 'late' })); return; }
-    } else if (wish.t === 'start') {
-      if (!table.canStart(id)) return;
-      await this.#start(now);
-    } else if (wish.t === 'choose') {
-      if (!table.choose(id, wish)) return;
-    } else if (wish.t === 'next') {
-      if (!table.next(id, now)) return;
-    } else if (wish.t === 'again') {
-      if (!table.again(id)) return;
-      if (table.state.solo) await this.#start(now);
-    } else if (wish.t === 'stop') {
-      if (!table.stop(id, now)) return;
-    } else if (wish.t === 'kick') {
-      if (!table.kick(id, wish.id, now)) return;
-      this.#sendOff(wish.id, 'kicked');
-    } else if (wish.t === 'door') {
-      const person = table.answerDoor(id, wish.id, wish.yes === true);
-      if (!person) return;
-      if (wish.yes === true) table.join(person, now);
-      else this.#sendOff(person.id, 'refused');
-    } else if (wish.t === 'close') {
-      if (id !== table.state.hostId) return;
+    const does = {
+      act: () => table.act(id, wish, now),
+      say: () => table.say(id, wish.text, now),
+      start: () => this.#start(id, now),
+      choose: () => table.choose(id, wish),
+      next: () => table.next(id, now),
+      stop: () => table.stop(id, now),
+      again: () => table.again(id) && (table.game.max === 1 ? this.#start(id, now) : true),
+      kick: () => table.kick(id, wish.id, now) && (this.#sendOff(wish.id, 'kicked'), true),
+      door: () => {
+        const person = table.answerDoor(id, wish.id, wish.yes === true);
+        if (!person) return false;
+        if (wish.yes === true) table.join(person, now); else this.#sendOff(person.id, 'refused');
+        return true;
+      },
+      close: () => id === table.state.hostId && 'close',
+    };
+    const done = Object.hasOwn(does, wish.t) ? await does[wish.t]() : false;
+    if (done?.error) { send(ws, { t: 'oops', why: done.error }); return; }
+    if (!done) return;
+    if (done === 'close') {
       // A game that was being played is still paid.
       if (table.stop(id, now)) await this.#changed();
       for (const other of this.ctx.getWebSockets()) this.#no(other, 'closed');
       await this.#forget();
       return;
-    } else return;
+    }
+    if (done === 'quiet') {
+      // Only a number changed for the others.
+      await this.#save();
+      const view = table.view(id, now);
+      send(ws, { t: 'table', ...view });
+      for (const other of this.ctx.getWebSockets()) if (other !== ws) send(other, { t: 'done', done: view.g.done });
+      return;
+    }
     await this.#changed();
   }
 
@@ -133,10 +134,13 @@ export class Room extends DurableObject {
     try { ws.close(4000, why); } catch { /* It was closed. */ }
   }
 
-  async #start(now) {
-    const { state } = this.table;
-    const questions = state.game === 'quiz' ? await this.bank.pick(this.table.here.map(({ id }) => id), state.count, state.kind) : [];
-    this.table.start(now, { questions });
+  async #start(id, now) {
+    const { table } = this;
+    const error = table.trouble(id);
+    if (error) return { error };
+    const { needs } = table;
+    table.start(now, { questions: needs ? await this.bank.pick(table.here.map((player) => player.id), needs) : [] });
+    return true;
   }
 
   /** Pays when a game has just ended, saves, and shows everyone the table. */
@@ -145,7 +149,8 @@ export class Room extends DurableObject {
     if (state.phase === 'end' && !state.paid) {
       state.paid = true;
       const group = this.table.ranking();
-      const won = await this.bank.pay(group.map(({ id, score }, at) => ({ id, ...reward(score, { winner: at === 0 && group.length > 2 }) })));
+      const best = group[0]?.score ?? 0;
+      const won = await this.bank.pay(group.map(({ id, score }) => { const win = !state.g.stopped && group.length > 1 && best > 0 && score === best; return { id, win, played: !state.g.stopped, ...reward(score, { winner: win && group.length > 2 }) }; }));
       for (const player of Object.values(state.players)) player.won = won[player.id];
     }
     await this.#save();

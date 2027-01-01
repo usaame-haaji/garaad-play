@@ -1,58 +1,66 @@
 /**
- * A table where a group plays: who is there, which game, and what happens next.
- * It knows nothing about the network or the clock. Everything that matters is in `state`,
- * which can be saved and loaded, and the time is always handed in.
+ * A table where a group plays: who is there, who may come in, which game, and who is the host.
+ * What happens inside a game is in src/games. Nothing here knows about the network, and the time is always handed in,
+ * so everything that matters is in `state`, which can be saved and loaded.
  */
-import { DOORS, QUIZ, ROOM, TIRO, speedPoints, streakBonus } from './rules.js';
+import { DOORS, ROOM, cleanText } from './rules.js';
+import { GAMES } from './games/index.js';
 
-const GAMES = { quiz: QUIZ, tiro: TIRO };
+const READY = 3000;
+
+/** Takes only what the game offers, and its normal choice for the rest. */
+function settle(game, wish = {}, old = {}) {
+  return Object.fromEntries(Object.entries(GAMES[game].settings ?? {}).map(([name, { options, start }]) => [name, options.includes(wish[name]) ? wish[name] : options.includes(old[name]) ? old[name] : start]));
+}
 
 export class Table {
-  constructor(state) {
-    // A room that was opened before these existed still works.
-    this.state = { seconds: QUIZ.askMs / 1000, kind: 'mix', door: 'open', allowed: Object.keys(state.players), waiting: [], ...state };
+  constructor(state, random = Math.random) {
+    this.state = state;
+    this.random = random;
   }
 
-  static create({ code, hostId, game = 'quiz', count, seconds, kind, door, solo = false, now }) {
-    const rules = GAMES[game] ?? QUIZ;
+  static create({ code, hostId, game = 'imposter', set, door, now }, random) {
+    const name = Object.hasOwn(GAMES, game) ? game : 'imposter';
     return new Table({
-      code,
-      hostId,
-      solo,
-      game: GAMES[game] ? game : 'quiz',
-      count: rules.counts.includes(count) ? count : rules.counts[1],
-      seconds: QUIZ.seconds.includes(seconds) ? seconds : QUIZ.askMs / 1000,
-      kind: QUIZ.kinds.includes(kind) ? kind : 'mix',
-      door: DOORS.includes(door) ? door : 'open',
-      phase: 'lobby',
-      players: {},
-      kicked: [],
-      allowed: [], // may always come back in
-      waiting: [], // at the door: { id, name }
-      n: 0,
-      endsAt: 0,
-      emptySince: now,
-      hostAway: 0,
-    });
+      code, hostId, game: name, set: settle(name, set), door: DOORS.includes(door) ? door : 'open',
+      phase: 'lobby', players: {}, seats: [], kicked: [], allowed: [], waiting: [], chat: [], g: {},
+      stage: '', startedAt: 0, endsAt: 0, whole: 0, emptySince: now, hostAway: 0, paid: false,
+    }, random);
   }
 
-  get here() {
-    return Object.values(this.state.players).filter((player) => player.on);
+  get game() { return GAMES[this.state.game]; }
+  get g() { return this.state.g; }
+  get players() { return this.state.players; }
+  get here() { return Object.values(this.state.players).filter((player) => player.on); }
+  get seats() { return this.state.seats; }
+  on(id) { return Boolean(this.state.players[id]?.on); }
+  name(id) { return this.state.players[id]?.name ?? '?'; }
+
+  // ---------- For the games ----------
+
+  pick(list) { return list[Math.floor(this.random() * list.length)]; }
+  mix(list) {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i -= 1) { const j = Math.floor(this.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    return out;
   }
+  go(stage, now, ms) { Object.assign(this.state, { stage, startedAt: now, endsAt: ms ? now + ms : 0, whole: ms }); }
+  add(id, points) { const player = this.state.players[id]; if (player) { player.score += points; player.gained += points; } }
+  rest() { for (const player of Object.values(this.state.players)) player.gained = 0; }
+  finish(now) { this.state.phase = 'end'; this.go('end', now, 0); }
 
   // ---------- Coming and going ----------
 
-  /** Says why someone cannot sit down, or nothing. */
+  /** Says why someone cannot come in, or nothing. */
   refuse(id) {
-    const { players, kicked, solo, hostId, door, allowed } = this.state;
+    const { players, kicked, hostId, door, allowed } = this.state;
     if (kicked.includes(id)) return 'kicked';
-    if (solo && id !== hostId) return 'solo';
+    if (this.game.max === 1 && id !== hostId) return 'solo';
     if (door === 'shut' && id !== hostId && !allowed.includes(id)) return 'shut';
     if (!players[id] && Object.keys(players).length >= ROOM.most) return 'full';
     return null;
   }
 
-  /** Whether this person has to wait until the host lets them in. */
   mustWait(id) {
     const { door, hostId, allowed } = this.state;
     return door === 'ask' && id !== hostId && !allowed.includes(id);
@@ -78,7 +86,11 @@ export class Table {
     if (!s.allowed.includes(id)) s.allowed.push(id);
     const back = s.players[id];
     if (back) Object.assign(back, { name, on: true });
-    else s.players[id] = { id, name, on: true, score: 0, streak: 0, order: Object.keys(s.players).length };
+    else {
+      const order = 1 + Math.max(0, ...Object.values(s.players).map((player) => player.order));
+      s.players[id] = { id, name, on: true, score: 0, gained: 0, order };
+      if (s.phase === 'play' && this.game.late) s.seats.push(id);
+    }
     s.emptySince = 0;
     if (id === s.hostId) s.hostAway = 0;
     else if (!s.players[s.hostId]?.on && !s.hostAway) s.hostAway = now;
@@ -90,115 +102,115 @@ export class Table {
     const player = s.players[id];
     if (!player) return;
     player.on = false;
-    // In the lobby nobody has points to come back to.
-    if (s.phase === 'lobby') delete s.players[id];
+    // Who sits in a game keeps the place and the points. Everyone else is simply gone.
+    if (s.phase === 'lobby' || !s.seats.includes(id)) delete s.players[id];
     if (id === s.hostId) s.hostAway = now;
     if (!this.here.length) s.emptySince = now;
-    this.#maybeEveryone(now);
+    if (s.phase === 'play') this.game.gone?.(this, id, now);
   }
 
   kick(by, id, now) {
     const s = this.state;
     if (by !== s.hostId || id === by || !s.players[id]) return false;
-    delete s.players[id];
     s.kicked.push(id);
-    this.#maybeEveryone(now);
+    s.allowed = s.allowed.filter((other) => other !== id);
+    if (s.phase === 'play' && s.seats.includes(id)) {
+      s.players[id].on = false;
+      this.game.out?.(this, id, now);
+      this.game.gone?.(this, id, now);
+    } else {
+      delete s.players[id];
+      s.seats = s.seats.filter((other) => other !== id);
+    }
     return true;
   }
 
   // ---------- The host ----------
 
   /** Changes what is given, and leaves the rest. The door can be changed at any time. */
-  choose(by, { game, count, seconds, kind, door }) {
+  choose(by, { game, set, door }) {
     const s = this.state;
     if (by !== s.hostId) return false;
     if (DOORS.includes(door)) s.door = door;
     if (!['lobby', 'end'].includes(s.phase)) return DOORS.includes(door);
-    if (Object.hasOwn(GAMES, game) && game !== s.game) Object.assign(s, { game, count: GAMES[game].counts[1] });
-    if (GAMES[s.game].counts.includes(count)) s.count = count;
-    if (QUIZ.seconds.includes(seconds)) s.seconds = seconds;
-    if (QUIZ.kinds.includes(kind)) s.kind = kind;
+    if (Object.hasOwn(GAMES, game) && game !== s.game && (GAMES[game].max === 1) === (this.game.max === 1)) Object.assign(s, { game, set: settle(game, set) });
+    else if (set && typeof set === 'object') s.set = settle(s.game, set, s.set);
     return true;
   }
 
-  canStart(by) {
-    return by === this.state.hostId && ['lobby', 'end'].includes(this.state.phase);
+  /** Why the game cannot start, or nothing. */
+  trouble(by) {
+    const { hostId, phase } = this.state;
+    if (by !== hostId || !['lobby', 'end'].includes(phase)) return 'host';
+    const many = this.here.length;
+    return many < this.game.min ? 'few' : many > this.game.max ? 'many' : null;
   }
 
-  /** `questions` are the ones for this game: [text, options or true/false, right]. */
-  start(now, { questions = [], random = Math.random } = {}) {
+  /** What the game needs from outside: how many questions, and about what. */
+  get needs() { return this.game.needs?.(this.state.set, this.here.length) ?? null; }
+
+  start(now, { questions = [] } = {}) {
     const s = this.state;
     for (const player of Object.values(s.players)) {
       if (!player.on) delete s.players[player.id];
-      else Object.assign(player, { score: 0, streak: 0, right: 0, won: null });
+      else Object.assign(player, { score: 0, gained: 0, won: null });
     }
-    s.n = 0;
-    s.paid = false;
-    if (s.game === 'quiz') {
-      s.questions = questions.map((question) => mix(question, random));
-      s.total = questions.length;
-    } else {
-      s.secrets = Array.from({ length: s.count }, () => TIRO.from + Math.floor(random() * (TIRO.to - TIRO.from + 1)));
-      s.total = s.count;
-    }
-    this.#phase('ready', now, QUIZ.readyMs);
+    Object.assign(s, { phase: 'ready', paid: false, chat: [], seats: this.here.sort((a, b) => a.order - b.order).map(({ id }) => id), g: { questions } });
+    this.go('ready', now, READY);
   }
 
+  /** The host does not want to wait for the clock. */
   next(by, now) {
-    if (by !== this.state.hostId || this.state.phase !== 'show') return false;
-    this.#advance(now);
+    const s = this.state;
+    if (by !== s.hostId || s.phase !== 'play' || !this.game.skip?.includes(s.stage)) return false;
+    this.game.due(this, now);
     return true;
   }
 
   /** The host ends the game early. Points that were made still count. */
   stop(by, now) {
-    const s = this.state;
-    if (by !== s.hostId || !['ready', 'play', 'show'].includes(s.phase)) return false;
-    this.#phase('end', now, 0);
+    if (by !== this.state.hostId || !['ready', 'play'].includes(this.state.phase)) return false;
+    this.game.stopped?.(this);
+    this.g.stopped = true;
+    this.finish(now);
     return true;
   }
 
   again(by) {
-    if (by !== this.state.hostId || this.state.phase !== 'end') return false;
-    this.state.phase = 'lobby';
-    this.state.endsAt = 0;
-    for (const player of Object.values(this.state.players)) if (!player.on) delete this.state.players[player.id];
+    const s = this.state;
+    if (by !== s.hostId || s.phase !== 'end') return false;
+    Object.assign(s, { phase: 'lobby', stage: '', endsAt: 0, seats: [], g: {}, chat: [] });
+    for (const player of Object.values(s.players)) { if (!player.on) delete s.players[player.id]; else Object.assign(player, { score: 0, gained: 0, won: null }); }
     return true;
   }
 
   // ---------- Playing ----------
 
-  answer(id, choice, now) {
+  /** Does what a player wants. Returns what went wrong, 'quiet' when only a number changed for the others, true, or false. */
+  act(id, wish, now) {
     const s = this.state;
-    if (s.phase !== 'play' || s.game !== 'quiz' || !s.players[id] || s.answers[id]) return false;
-    const question = s.questions[s.n];
-    if (!Number.isInteger(choice) || choice < 0 || choice >= question.options.length) return false;
-    s.answers[id] = { choice, ms: Math.max(0, now - s.startedAt) };
-    this.#maybeEveryone(now);
-    return true;
+    if (s.phase !== 'play' || !s.seats.includes(id) || !s.players[id]) return false;
+    return this.game.act(this, id, wish, now);
   }
 
-  /** A guess narrows the range for everyone. Whoever hits the number wins the round. */
-  guess(id, value, now) {
+  /** Where this person may write now: 'all', a secret channel, or nowhere. */
+  channel(id) {
     const s = this.state;
+    if (!s.players[id]) return null;
+    if (['lobby', 'end'].includes(s.phase)) return 'all';
+    return s.phase === 'play' && s.seats.includes(id) ? this.game.talk?.(this, id) ?? null : null;
+  }
+
+  say(id, text, now) {
+    const s = this.state;
+    const channel = this.channel(id);
+    const line = cleanText(text);
+    if (!channel || !line) return false;
     const player = s.players[id];
-    if (s.phase !== 'play' || s.game !== 'tiro' || !player) return null;
-    if (!Number.isInteger(value) || value <= s.low || value >= s.high) return { error: 'outside' };
-    if (now - (player.guessedAt ?? 0) < TIRO.waitMs) return { error: 'wait' };
-    player.guessedAt = now;
-    const secret = s.secrets[s.n];
-    const hint = value === secret ? 'found' : value < secret ? 'up' : 'down';
-    if (hint === 'up') s.low = value;
-    if (hint === 'down') s.high = value;
-    player.score += hint === 'found' ? TIRO.found : TIRO.closer;
-    player.gained += hint === 'found' ? TIRO.found : TIRO.closer;
-    s.guesses = [{ id, name: player.name, value, hint }, ...s.guesses].slice(0, 6);
-    if (hint === 'found') {
-      s.foundBy = id;
-      player.right += 1;
-      this.#show(now);
-    }
-    return { hint };
+    if (now - (player.saidAt ?? 0) < ROOM.sayMs) return { error: 'slow' };
+    player.saidAt = now;
+    s.chat = [...s.chat, { id, name: player.name, text: line, channel, n: (s.chat.at(-1)?.n ?? 0) + 1 }].slice(-ROOM.chat);
+    return true;
   }
 
   // ---------- The clock ----------
@@ -217,117 +229,34 @@ export class Table {
       s.hostId = this.here.sort((a, b) => a.order - b.order)[0].id;
       s.hostAway = 0;
     }
-    if (s.endsAt && now >= s.endsAt) this.#advance(now);
+    if (s.endsAt && now >= s.endsAt) {
+      if (s.phase === 'ready') { s.phase = 'play'; this.game.begin(this, now); } else if (s.phase === 'play') this.game.due(this, now);
+    }
     return null;
-  }
-
-  #advance(now) {
-    const s = this.state;
-    if (s.phase === 'ready') return this.#play(now);
-    if (s.phase === 'play') return this.#show(now);
-    if (s.phase !== 'show') return undefined;
-    s.n += 1;
-    if (s.n < s.total) return this.#play(now);
-    s.n = s.total - 1;
-    return this.#phase('end', now, 0);
-  }
-
-  #phase(phase, now, ms) {
-    this.state.phase = phase;
-    this.state.startedAt = now;
-    this.state.endsAt = ms ? now + ms : 0;
-    this.state.whole = ms;
-  }
-
-  #play(now) {
-    const s = this.state;
-    for (const player of Object.values(s.players)) player.gained = 0;
-    if (s.game === 'quiz') {
-      s.answers = {};
-      this.#phase('play', now, s.seconds * 1000);
-    } else {
-      Object.assign(s, { low: TIRO.from - 1, high: TIRO.to + 1, guesses: [], foundBy: null });
-      this.#phase('play', now, TIRO.roundMs);
-    }
-  }
-
-  #show(now) {
-    const s = this.state;
-    if (s.game === 'quiz') {
-      const { right } = s.questions[s.n];
-      for (const player of Object.values(s.players)) {
-        const given = s.answers[player.id];
-        if (given?.choice === right) {
-          player.streak += 1;
-          player.right += 1;
-          player.gained = speedPoints(given.ms, s.seconds * 1000) + streakBonus(player.streak);
-          player.score += player.gained;
-        } else player.streak = 0;
-      }
-    }
-    this.#phase('show', now, s.game === 'quiz' ? QUIZ.showMs : TIRO.showMs);
-  }
-
-  /** Nobody waits for the clock when everyone who is here has answered. */
-  #maybeEveryone(now) {
-    const s = this.state;
-    if (s.phase === 'play' && s.game === 'quiz' && this.here.length && this.here.every(({ id }) => s.answers[id])) this.#show(now);
   }
 
   // ---------- What each person may see ----------
 
   ranking() {
-    return Object.values(this.state.players).sort((a, b) => b.score - a.score || b.right - a.right || a.order - b.order);
+    const players = Object.values(this.state.players).filter(({ id }) => this.state.phase === 'lobby' || this.state.seats.includes(id));
+    return players.sort(this.state.phase === 'lobby' ? (a, b) => a.order - b.order : (a, b) => (this.game.place?.(this, a.id, b.id) ?? 0) || b.score - a.score || a.order - b.order);
   }
 
   view(id, now) {
     const s = this.state;
-    const ranking = this.ranking();
-    const me = s.players[id];
-    const view = {
-      code: s.code,
-      solo: s.solo,
-      game: s.game,
-      count: s.count,
-      seconds: s.seconds,
-      kind: s.kind,
-      door: s.door,
-      phase: s.phase,
-      host: s.hostId,
-      me: id,
-      left: s.endsAt ? Math.max(0, s.endsAt - now) : 0,
-      whole: s.whole ?? 0,
+    const seated = this.ranking();
+    const watching = s.phase === 'lobby' ? [] : Object.values(s.players).filter((player) => !s.seats.includes(player.id));
+    const show = ({ id: pid, name, score, on, gained, won }) => ({ id: pid, name, score, on, gained, won });
+    const channel = this.channel(id);
+    return {
+      code: s.code, game: s.game, set: s.set, door: s.door, phase: s.phase, stage: s.stage, host: s.hostId, me: id,
+      min: this.game.min, max: this.game.max, stopped: Boolean(s.g.stopped),
+      left: s.endsAt ? Math.max(0, s.endsAt - now) : 0, whole: s.whole,
       waiting: id === s.hostId ? s.waiting : [],
-      n: s.n,
-      total: s.total ?? 0,
-      players: ranking.map(({ id: pid, name, score, on, gained, won }) => ({ id: pid, name, score, on, gained, won })),
+      players: seated.map(show), watching: watching.map(show), seated: s.seats.includes(id),
+      channel, chat: s.chat.filter((line) => line.channel === 'all' || line.channel === channel || (s.phase === 'end')),
+      skip: id === s.hostId && s.phase === 'play' && Boolean(this.game.skip?.includes(s.stage)),
+      g: ['play', 'end'].includes(s.phase) ? this.game.view(this, id, now) : {},
     };
-    if (s.game === 'quiz' && ['play', 'show'].includes(s.phase)) {
-      const { text, options, right } = s.questions[s.n];
-      view.question = { text, options };
-      view.answered = Object.keys(s.answers).length;
-      view.mine = s.answers[id]?.choice ?? null;
-      if (s.phase === 'show') {
-        view.right = right;
-        view.votes = options.map((_, at) => Object.values(s.answers).filter(({ choice }) => choice === at).length);
-        view.streak = me?.streak ?? 0;
-      }
-    }
-    if (s.game === 'tiro' && ['play', 'show'].includes(s.phase)) {
-      Object.assign(view, { low: s.low, high: s.high, guesses: s.guesses });
-      if (s.phase === 'show') Object.assign(view, { secret: s.secrets[s.n], foundBy: s.foundBy });
-    }
-    return view;
   }
-}
-
-/** The answers in another order each time. True and false stay where they are. */
-function mix([text, options, right], random) {
-  if (typeof options === 'boolean') return { text, options: ['Run', 'Been'], right: options ? 0 : 1 };
-  const order = options.map((_, at) => at);
-  for (let i = order.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  return { text, options: order.map((at) => options[at]), right: order.indexOf(right) };
 }

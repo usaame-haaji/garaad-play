@@ -4,12 +4,12 @@ const HIGH = [1209, 1336, 1477];
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
 let audio;
 let on = true;
-try { on = localStorage.getItem('252-sound') !== 'off'; } catch { /* On. */ }
+try { on = localStorage.getItem('garaad-sound') !== 'off'; } catch { /* On. */ }
 
 export const isOn = () => on;
 export function toggle() {
   on = !on;
-  try { localStorage.setItem('252-sound', on ? 'on' : 'off'); } catch { /* Only for now. */ }
+  try { localStorage.setItem('garaad-sound', on ? 'on' : 'off'); } catch { /* Only for now. */ }
   if (on) press('5');
   return on;
 }

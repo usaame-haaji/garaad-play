@@ -1,18 +1,18 @@
-import { el, key } from './el.js';
-import { DOORS, GAMES, KINDS } from './words.js';
+import { h } from './draw.js';
+import { t } from './lang.js';
+import { SETTINGS, option } from './words.js';
 
-/** A row of choices, one of which is pressed. */
-export const pick = (label, options, now, choose) => el('div', { className: 'pick', role: 'group', 'aria-label': label },
-  el('span', { textContent: label }),
-  el('div', {}, options.map(([value, text]) => key(text, () => choose(value), { 'aria-pressed': String(value === now) }))));
+export const OPTIONS = {
+  quiz: { count: [5, 10, 15, 25], seconds: [10, 18, 30], topic: ['all', 'somalia', 'world', 'science', 'sport', 'faith', 'tech', 'sums'] },
+  cup: { seconds: [10, 18, 30], topic: ['all', 'somalia', 'world', 'science', 'sport', 'faith', 'tech', 'sums'] },
+  imposter: { topic: ['all', 'food', 'animals', 'places', 'things', 'people'], talk: [30, 60, 120, 180], hint: ['yes', 'no'] },
+  night: { talk: [60, 120, 180, 300] },
+  dare: { rounds: [5, 10, 20, 40] },
+};
+export const OF = { quiz: 'quiz', solo: 'quiz', duel: 'quiz', teams: 'quiz', cup: 'cup', imposter: 'imposter', werewolf: 'night', mafia: 'night', dare: 'dare' };
 
-/** What the host can set. `change` gets only what is new. */
-export function settings(now, change, { solo = false, making = false } = {}) {
-  const { unit, counts } = GAMES[now.game];
-  return [
-    pick(`Immisa ${unit}`, counts.map((n) => [n, `${n}`]), now.count, (count) => change({ count })),
-    now.game === 'quiz' && pick('Waqtiga su\'aal kasta', [[10, '10 ilbiriqsi'], [18, '18'], [30, '30']], now.seconds, (seconds) => change({ seconds })),
-    now.game === 'quiz' && pick("Nooca su'aalaha", Object.entries(KINDS), now.kind, (kind) => change({ kind })),
-    !solo && pick('Yaa soo geli kara', Object.entries(DOORS).filter(([door]) => !making || door !== 'shut'), now.door, (door) => change({ door })),
-  ].filter(Boolean);
-}
+export const choices = (name, values, now, change) => h('div', { className: 'setting' }, h('h3', {}, t(...SETTINGS[name])), h('div', { className: 'choices', role: 'group', 'aria-label': t(...SETTINGS[name]) },
+  values.map((value) => h('button', { type: 'button', 'aria-pressed': String(value === now), onclick: () => change(value) }, option(name, value)))));
+
+/** What the host can choose for this game. */
+export const settings = (game, set, change) => Object.entries(OPTIONS[OF[game]] ?? {}).map(([name, values]) => choices(name, values, set[name], (value) => change({ set: { [name]: value } })));

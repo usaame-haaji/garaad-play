@@ -1,57 +1,56 @@
 <p align="center">
-  <a href="https://252gamers.usaamehaji10.workers.dev"><img src="docs/252-gamers.png" alt="252 Gamers on three phones: a room, a question and the number game" /></a>
+  <a href="https://garaadplay.usaamehaji10.workers.dev"><img src="docs/garaad-play.png" alt="Garaad Play on a computer and two phones: the first page, a room with its code, and a secret card" /></a>
 </p>
 
-<h1 align="center">252 Gamers</h1>
+<h1 align="center">Garaad Play</h1>
 
 <p align="center">
-  Somali party games for a whole group chat, from one link.<br />
-  No app and no account: type the code, write a nickname, play.
+  Seventeen party games for your group, in English and Somali.<br />
+  No app and no account: open a room, send the code, play.
 </p>
 
 <p align="center">
-  <a href="https://252gamers.usaamehaji10.workers.dev"><b>Play now</b></a>
+  <a href="https://garaadplay.usaamehaji10.workers.dev"><b>Play now</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
   <a href="#soomaali"><b>Soomaali</b></a>
 </p>
 
-[![Tests](https://github.com/usaame-haaji/252-gamers/actions/workflows/test.yml/badge.svg)](https://github.com/usaame-haaji/252-gamers/actions/workflows/test.yml)
+[![Tests](https://github.com/usaame-haaji/garaad-play/actions/workflows/test.yml/badge.svg)](https://github.com/usaame-haaji/garaad-play/actions/workflows/test.yml)
 
-## From Discord to one link
-
-These games began in [Garaad Bot](https://github.com/usaame-haaji/garaad-bot), a quiz bot for Discord. Many young Somalis have since left Discord for Snapchat groups, so the games moved to where the people are: a website that opens from any chat. 252 is the country code of Somalia, and the pictures show friends at sunrise on Liido beach in Mogadishu.
-
-## Play with your group
-
-1. One person opens a game and chooses the number of questions, the time, and the kind of questions.
-2. A code of five digits comes out. Friends type it on the first page, or open the link.
-3. The host presses **Bilow**, and everyone plays at the same moment.
-
-The host can let people in one by one, shut the door, remove someone, stop the game early, and close the room. A solo game is closed to everyone else.
-
-The **Top Coins** and **Top IQ** lists are open for everyone to see.
+*Garaad* is Somali for a sharp mind, and for a clan elder. The games began in [Garaad Bot](https://github.com/usaame-haaji/garaad-bot) on Discord. Many young Somalis have moved to Snapchat groups since, so the games moved to a website that opens from any chat.
 
 ## The games
 
-| Game | Command | How it goes |
-| --- | --- | --- |
-| **Su'aalo** | `?quiz 10` | Everyone answers on their own phone. The faster the right answer, the more points. Up to 100 players |
-| **Tiro Qabso** | `?tiro 5` | A hidden number from 1 to 252. Each guess makes the range smaller for everyone, and whoever hits it wins the round |
-| **Solo** | `?solo 10` | Questions for one |
-| **Miino** | `?miino` | Twenty tiles, four mines. Take your Coins before it blows up |
-| **Madax ama xarash** | `?cf 50 m` | Heads or tails |
-| **Slots** | `?slots 50` | Three reels. The odds are written beside them |
-| **Coins** | `?shaqo`, `?today`, `?d 100`, `?w 100`, `?top` | Work, a daily gift, a bank, and a list of the richest to rob or to give to |
+| | Game | Players | How it goes |
+| --- | --- | --- | --- |
+| **Find the liar** | Find the Imposter | 3 to 25 | Everyone gets the same word, except one. Write a clue, talk, vote |
+| | Werewolf | 4 to 20 | King, Knight and Seer against the wolves |
+| | Mafia | 4 to 20 | Detective and Doctor against a mafia with a Boss |
+| | Two Truths, One Lie | 3 to 12 | Tell three stories and fool the others |
+| **Use your head** | Group Quiz | 1 to 100 | One question, everyone at the same time |
+| | Duel, Team against team, The Cup, Solo | 1 to 40 | The same questions as a match, as teams, as a knockout, or alone |
+| **Around the table** | Number Hunt (Tiro Qabso) | 2 to 8 | Hide a number from 1 to 100 and find the other one first |
+| | Bluff | 3 to 6 | Lay cards face down and lie about them |
+| | Truth or Dare | 2 to 30 | A bottle turns and points at someone |
+| **Risk your Coins** | Heads or Tails, Slots, Mines, Tower, Rob | alone | The odds are written beside each game |
 
-There are 1,054 questions in Somali: 104 general ones, and 950 sums and number rows. A game has one sum in five, and a group does not get the same question again until it has seen all of that kind.
+There are 172 questions in both languages, and sums that are made fresh each time. A group does not get a question again until it has seen all of that subject.
 
-The commands from Discord still work, typed or as buttons.
+Three lists are open for everyone: **Top IQ**, **Top Coins** and **Top Games**, with one table that shows all of it for each player.
 
-**Coins are only a game.** They cannot be bought, and they cannot be changed for money. The game is for people of 18 and older.
+**Coins are only a game.** They cannot be bought and are not worth money. The website is for people of 18 and older.
+
+## A room
+
+1. One person opens a room and gets a code of five digits.
+2. Friends type the code, or open the link, and choose a nickname.
+3. The host chooses the game and starts it.
+
+The host can let people in one by one, shut the door, remove someone, stop the game early, and close the room.
 
 ## How it is built
 
-Plain JavaScript, HTML and CSS, on Cloudflare Workers.
+Plain JavaScript, HTML and CSS, without a framework, on Cloudflare Workers.
 
 ```mermaid
 flowchart LR
@@ -64,16 +63,17 @@ flowchart LR
 
 | Path | Job |
 | --- | --- |
-| `src/table.js` | A group at a table: who is there, whose points, what comes next. It knows nothing about the network |
+| `src/table.js` | A group at a table: who is there, the door, the host, the clock and the chat |
+| `src/games/` | The rules of each game. A game is one plain object |
 | `src/ledger.js` | Players, Coins, and which questions they have seen |
-| `src/rules.js` | Every number of the games: points, prizes, odds and waiting times |
 | `src/room.js`, `src/bank.js` | The two Durable Objects around them |
-| `src/worker.js` | The API |
-| `data/questions.json` | The questions: text, answers, and which one is right |
-| `public/` | The pages. `js/words.js` holds much of the Somali text |
-| `tests/` | The rules, the Coins, and what a player may not see |
+| `src/worker.js` | The API, and a title for each game page |
+| `data/` | Questions, secret words, truths and dares |
+| `public/js/draw.js` | Describes a page and draws only what changed, in 60 lines |
+| `public/js/play.js` | What each stage of each game looks like |
+| `tests/` | Groups that play every game to the end, and what a player may not see |
 
-The server decides everything. A phone never receives the right answer before the time is over, and it cannot say how many Coins it has.
+The server decides everything. A phone is never sent another player's card, word or number, and it cannot say how many Coins it has.
 
 ```bash
 npm install
@@ -81,38 +81,33 @@ npm test      # needs Node.js 22 or newer
 npm run dev   # http://localhost:8787
 ```
 
-A new question is one line in `data/questions.json`. The number at the end is the place of the right answer, counted from 0:
+A question is one line in `data/questions.js`: the subject, English, Somali, and the answers with the right one first.
 
-```json
-["Waa maxay caasimadda Gobolka Bari?", ["Qardho", "Caluula", "Boosaaso", "Bandarbeyla"], 2],
-["Qorraxdu waxay ka soo baxdaa Bari?", true]
+```js
+['world', 'What is the capital of Spain?', 'Waa maxay caasimadda Isbaanishka?', ['Madrid', 'Barcelona', 'Seville', 'Valencia']],
 ```
 
 ## What is kept about a player
 
-A nickname, Coins, points and which questions were shown. No phone number, email or picture. The nickname and Coins are shown to other players.
+A nickname, Coins, IQ, the number of games, and which questions were shown. No phone number, email, password or picture. **Log out** deletes all of it at once.
 
 ## Soomaali
 
-**252 Gamers waa ciyaaro Af-Soomaali ah oo group-ku wada ciyaaro, hal link.**
+**Garaad Play waa 17 ciyaarood oo kooxdu wada ciyaarto, Af-Soomaali iyo Ingiriisi.**
 
-1. Fur [252 Gamers](https://252gamers.usaamehaji10.workers.dev), naanays qor.
-2. **Fur ciyaar**, kadibna code-ka ama link-ga u dir group-ka Snapchat, WhatsApp ama Telegram.
-3. Saaxiibbadu code-ka ayay ku qorayaan bogga hore.
-4. Markay soo galaan, riix **Bilow**. Hoggaamiyaha ayaa dadka oggolaan kara, saari kara, qolkana xiri kara.
+1. Fur [Garaad Play](https://garaadplay.usaamehaji10.workers.dev), oo riix **Soomaali** haddii aad doonto.
+2. Qol fur, kadibna code-ka u dir kooxda Snapchat, WhatsApp ama Telegram.
+3. Saaxiibbadu code-ka ayay qorayaan, naanaysna way doortaan.
+4. Hoggaamiyaha ayaa ciyaarta doorta oo bilaaba. Dadka wuu oggolaan karaa, wuu saari karaa, qolkana wuu xiri karaa.
 
-Ciyaarahani waxay ka soo guureen [Garaad Bot](https://github.com/usaame-haaji/garaad-bot), oo Discord lagu ciyaari jiray. Amarradii hore weli way shaqaynayaan: `?quiz`, `?tiro`, `?solo`, `?cf`, `?slots`, `?miino`, `?shaqo`.
-
-Coins-ku waa ciyaar: lama iibsado, lacag dhab ahna laguma beddelo. Ciyaartu waa dadka 18 jir iyo ka weyn.
+Lambar telefoon, email iyo password midna lama weydiiyo. Markaad **Ka bax** riixdo, xogtaada oo dhan waa la tirtirayaa.
 
 ## Made by
 
-<img src="public/images/usaame.webp" width="150" alt="Usaame Haaji" />
+**Usaame Xaaji (Usaame Haaji)**, Software Developer, Mogadishu, Somalia
 
-**Usaame Haaji (Usaame Xaaji)**, Mogadishu, Somalia
+## Thanks and license
 
-[Website](https://usaamehaaji.pages.dev/) | [LinkedIn](https://www.linkedin.com/in/usaamehaaji) | [X](https://x.com/usaamehaajidev)
+The idea for the Tower, Bluff and Rob came from [NasiibBot](https://github.com/Vert-k/NasiibBot) by Vert-K (MIT License, Copyright (c) 2026 Vert-K). The rest of the games came from Garaad Bot, or are old games that everyone knows. All code and pictures here were made for Garaad Play.
 
-## License
-
-The code and the questions are under the [MIT License](LICENSE). The name, the logo and my photo are not. The fonts Rubik and Lilita One are under the [SIL Open Font License](public/fonts/LICENSE.txt).
+The code and the questions are under the [MIT License](LICENSE). The name and the logo are not. The fonts Germania One and Barlow are under the [SIL Open Font License](public/fonts/LICENSE.txt).

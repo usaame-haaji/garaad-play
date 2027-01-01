@@ -1,28 +1,5 @@
-/** The numbers of every game, in one place. Most of them come from Garaad Bot. */
-export const QUIZ = {
-  counts: [5, 10, 15, 25],
-  seconds: [10, 18, 30],
-  kinds: ['mix', 'know', 'sums'], // one sum in five, none, or only sums
-  readyMs: 3000,
-  askMs: 18_000,
-  showMs: 6000,
-  fastMs: 5000,
-  most: 40,
-  least: 5,
-};
-
-export const TIRO = {
-  counts: [3, 5, 7],
-  from: 1,
-  to: 252,
-  roundMs: 60_000,
-  showMs: 5000,
-  waitMs: 1500, // between two guesses of one player
-  found: 40,
-  closer: 2, // for a guess that makes the range smaller
-};
-
-export const ROOM = { most: 100, emptyMs: 30 * 60_000, hostAwayMs: 12_000 };
+/** The numbers shared by the whole website. The numbers of one game are in its own file in src/games. */
+export const ROOM = { most: 100, emptyMs: 30 * 60_000, hostAwayMs: 12_000, chat: 40, sayMs: 900 };
 
 export const COINS = {
   start: 500,
@@ -43,20 +20,12 @@ export const COINS = {
   robCosts: 0.2,
   giveADay: 5000,
   mineWaitMs: 3 * 60_000,
+  towerRows: 8,
+  towerStep: 1.28, // a right tile makes the bet this much bigger; three of four tiles are right
 };
 
 /** Who may come into a room: everyone with the code, only those the host lets in, or nobody new. */
 export const DOORS = ['open', 'ask', 'shut'];
-
-/** What a right answer is worth: everything in the first five seconds, then less and less. */
-export function speedPoints(ms, askMs = QUIZ.askMs) {
-  const { fastMs, most, least } = QUIZ;
-  if (ms <= fastMs) return most;
-  const late = Math.min(1, (ms - fastMs) / (askMs - fastMs));
-  return Math.round(most - late * (most - least));
-}
-
-export const streakBonus = (streak) => (streak >= 10 ? 4 : streak >= 5 ? 2 : streak >= 2 ? 1 : 0);
 
 /** What a game pays: 2 Coins for each point, and more for the winner of a group. */
 export function reward(points, { winner = false } = {}) {
@@ -80,14 +49,20 @@ export function spin(random = Math.random) {
 const WORDS = new Set(['was', 'wasmo', 'siil', 'gus', 'guska', 'futo', 'qaniis', 'dhillo', 'sharmuuto', 'sharmuto']);
 const PARTS = /fuck|porn|nigg|hitler|rape|bitch|cunt/;
 
+const bad = (text) => { const plain = text.toLowerCase(); return PARTS.test(plain.replace(/[^a-z]/g, '')) || plain.split(/[^a-z]+/).some((word) => WORDS.has(word)); };
+/** In a sentence "was" is English, and "grapes" are fruit. */
+const rude = (word) => { const plain = word.toLowerCase().replace(/[^a-z]/g, ''); return (WORDS.has(plain) && plain !== 'was') || /^(fuck|nigg|bitch|cunt|porn|motherf)/.test(plain); };
+
+/** What someone writes to the others: one short line without insults. Empty when nothing is left. */
+export const cleanText = (input, most = 120) => String(input ?? '').normalize('NFC').replace(/\p{C}/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, most).split(' ').map((word) => (rude(word) ? '***' : word)).join(' ');
+
+/** The prize for standing on this row of the tower. */
+export const towerPrize = (bet, row) => Math.floor(bet * COINS.towerStep ** row);
+
 /** A nickname that can be shown to everyone, or what is wrong with it. */
 export function cleanName(input) {
   const name = String(input ?? '').normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim();
   if ([...name].filter((c) => /[\p{L}\p{N}]/u.test(c)).length < 2) return { error: 'name-short' };
-  const plain = name.toLowerCase();
-  if (PARTS.test(plain.replace(/[^a-z]/g, '')) || plain.split(/[^a-z]+/).some((word) => WORDS.has(word))) return { error: 'name-bad' };
+  if (bad(name)) return { error: 'name-bad' };
   return { name };
 }
-
-/** A question made of numbers: a sum, or the next number in a row. */
-export const isSum = (text) => /^(Taxanaha|Xisaabi|Waxaa jir|Kaydku|Haddii|\d+ )/.test(text) && /\d/.test(text);

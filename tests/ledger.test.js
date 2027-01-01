@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
 import { Ledger } from '../src/ledger.js';
-import { isSum, COINS, cleanName, reward, spin } from '../src/rules.js';
-
-const questions = JSON.parse(readFileSync(new URL('../data/questions.json', import.meta.url), 'utf8'));
+import { COINS, cleanName, cleanText, reward, spin, towerPrize } from '../src/rules.js';
+import { makeSum } from '../src/sums.js';
+import questions from '../data/questions.js';
 
 function setup(random = Math.random) {
   const db = new DatabaseSync(':memory:');
@@ -21,14 +20,14 @@ function setup(random = Math.random) {
   return { ledger, clock, dice };
 }
 
-test('every question has one right answer', () => {
-  for (const [text, options, right] of questions) {
-    assert.ok(text.length > 4);
-    if (typeof options === 'boolean') continue;
-    assert.equal(new Set(options).size, 4, text);
-    assert.ok(right >= 0 && right < 4, text);
+test('every question has four different answers in both languages', () => {
+  for (const [topic, en, so, enOptions, soOptions = enOptions] of questions) {
+    assert.ok(['somalia', 'world', 'science', 'sport', 'faith', 'tech'].includes(topic));
+    assert.ok(en.length > 6 && so.length > 6);
+    assert.equal(new Set(enOptions).size, 4, en);
+    assert.equal(new Set(soOptions).size, 4, so);
   }
-  assert.ok(questions.length > 1000);
+  for (let i = 0; i < 400; i += 1) { const { en } = makeSum(); assert.equal(new Set(en.options).size, 4, en.text); assert.ok(Number.isInteger(Number(en.options[0])), en.text); }
 });
 
 test('names: short, clean and safe to show', () => {
@@ -105,18 +104,62 @@ test('coins from games have a limit for each day', () => {
   assert.equal(ledger.me('ayaan').iq, 96);
 });
 
-test('a game has one sum in five, and a group is not asked the same question again', () => {
+test('a group is not asked the same question again, and one in five is a sum', () => {
   const { ledger } = setup();
+  const texts = new Set(questions.map(([, en]) => en));
   const seen = new Set();
-  for (let game = 0; game < 10; game += 1) {
-    const questions = ledger.pick(['ayaan', 'cali'], 10);
-    assert.equal(questions.filter(([text]) => isSum(text)).length, 2);
-    for (const [text] of questions) { assert.ok(!seen.has(text), text); seen.add(text); }
+  for (let game = 0; game < 20; game += 1) {
+    const asked = ledger.pick(['ayaan', 'cali'], { count: 10, topic: 'all' }).map(({ en }) => en.text);
+    const known = asked.filter((text) => texts.has(text));
+    assert.equal(known.length, 8);
+    for (const text of known) { assert.ok(!seen.has(text), text); seen.add(text); }
   }
-  assert.ok(ledger.pick(['ayaan'], 10, 'know').every(([text]) => !isSum(text)));
-  assert.ok(ledger.pick(['ayaan'], 10, 'sums').every(([text]) => isSum(text)));
-  // All general questions are used up after a while. Then they start again.
-  for (let game = 0; game < 30; game += 1) assert.equal(new Set(ledger.pick(['ayaan', 'cali'], 25).map(([text]) => text)).size, 25);
+  for (let game = 0; game < 30; game += 1) assert.equal(new Set(ledger.pick(['ayaan'], { count: 15, topic: 'faith' }).map(({ en }) => en.text)).size, 15);
+  assert.equal(ledger.pick(['ayaan'], { count: 5, topic: 'sums' }).length, 5);
+});
+
+test('a name belongs to one player, and logging out deletes everything', () => {
+  const { ledger } = setup();
+  assert.equal(ledger.create({ id: 'x', secret: 's', name: 'AYAAN' }).error, 'name-taken');
+  assert.equal(ledger.rename('cali', 'Ayaan').error, 'name-taken');
+  assert.equal(ledger.rename('ayaan', 'Ayaan').name, 'Ayaan');
+  ledger.forget('ayaan');
+  assert.equal(ledger.me('ayaan'), null);
+  assert.equal(ledger.knows('ayaan', 's'), null);
+  assert.equal(ledger.create({ id: 'x', secret: 's', name: 'Ayaan' }).coins, COINS.start);
+});
+
+test('the tower: pay, climb, leave or fall', () => {
+  const { ledger, clock, dice } = setup();
+  dice.random = () => 0; // the first tile of every floor breaks
+  assert.deepEqual(ledger.do('ayaan', { act: 'tower', amount: 100 }).me.tower, { bet: 100, steps: [], bad: [], prize: 100, next: 128 });
+  assert.equal(ledger.do('ayaan', { act: 'leave' }).error, 'tower-first');
+  ledger.do('ayaan', { act: 'step', at: 2 });
+  const up = ledger.do('ayaan', { act: 'step', at: 3 });
+  assert.equal(up.up, 2);
+  assert.deepEqual(up.me.tower.bad, [0, 0], 'floors above stay secret');
+  assert.equal(ledger.do('ayaan', { act: 'leave' }).won, towerPrize(100, 2));
+  assert.equal(ledger.me('ayaan').coins, 500 - 100 + 163);
+  clock.now += 5000;
+  ledger.do('ayaan', { act: 'tower', amount: 100 });
+  assert.equal(ledger.do('ayaan', { act: 'step', at: 0 }).lost, 100);
+  assert.equal(ledger.me('ayaan').tower, null);
+});
+
+test('the lists: Coins, IQ and games, with everything about each player', () => {
+  const { ledger } = setup();
+  ledger.pay([{ id: 'ayaan', coins: 100, iq: 3, win: true }, { id: 'cali', coins: 20, iq: 9 }, { id: 'cali', coins: 0, iq: 0, played: false }]);
+  const top = ledger.top('cali');
+  assert.deepEqual([top.coins[0].name, top.iq[0].name, top.games.length], ['ayaan', 'cali', 2]);
+  assert.deepEqual(Object.keys(top.coins[0]).sort(), ['coins', 'games', 'id', 'iq', 'name']);
+  assert.deepEqual(top.rank, { coins: 2, iq: 1, games: 1 });
+  assert.equal(ledger.me('cali').games, 1);
+});
+
+test('what people write: no insults, but English and fruit are fine', () => {
+  assert.equal(cleanText('  it was   a grape\n yes '), 'it was a grape yes');
+  assert.equal(cleanText('you fucking wolf'), 'you *** wolf');
+  assert.equal(cleanText('x'.repeat(500)).length, 120);
 });
 
 test('mines: dig, stop and be paid once', () => {
@@ -130,7 +173,3 @@ test('mines: dig, stop and be paid once', () => {
   assert.equal(ledger.do('ayaan', { act: 'mine' }).error, 'mine-wait');
 });
 
-test('the top list shows names and amounts only', () => {
-  const { ledger } = setup();
-  assert.deepEqual(Object.keys(ledger.top('ayaan').rich[0]).sort(), ['amount', 'id', 'name']);
-});

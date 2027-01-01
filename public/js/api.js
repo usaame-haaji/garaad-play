@@ -47,7 +47,7 @@ export function connect(code, { onmessage, onstate }) {
   document.addEventListener('visibilitychange', wake);
   open();
   return {
-    send: (message) => socket.readyState === 1 && socket.send(JSON.stringify(message)),
+    send: (message) => { if (socket.readyState !== 1) return false; socket.send(JSON.stringify(message)); return true; },
     close: () => { closed = true; clearInterval(beat); clearTimeout(retry); document.removeEventListener('visibilitychange', wake); socket.close(); },
   };
 }

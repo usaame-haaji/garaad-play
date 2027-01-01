@@ -1,7 +1,7 @@
 {
-  "name": "252-gamers",
-  "version": "1.0.0",
-  "description": "Somali party games for a whole group chat, from one link.",
+  "name": "garaad-play",
+  "version": "2.0.0",
+  "description": "Seventeen party games for a group, in English and Somali.",
   "type": "module",
   "private": true,
   "license": "MIT",
