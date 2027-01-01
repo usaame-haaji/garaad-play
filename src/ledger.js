@@ -1,5 +1,5 @@
 /** All players, their Coins and what they have already been asked. `sql` is the database of the Bank. */
-import { COINS, cleanName, spin } from './rules.js';
+import { COINS, cleanName, isSum, spin } from './rules.js';
 
 const DAY = 86_400_000;
 const MOGADISHU = 3 * 3_600_000;
@@ -83,25 +83,33 @@ export class Ledger {
 
   // ---------- Questions ----------
 
-  /** The questions this group has seen least, in a random order. They count as seen from now on. */
+  /**
+   * The questions this group has seen least, in a random order: mostly general ones, with one sum in five.
+   * They count as seen from now on.
+   */
   pick(ids, count) {
     const size = Math.ceil(this.questions.length / 8);
+    const has = (bits, at) => (bits[at >> 3] >> (at & 7)) & 1;
     const seen = ids.map((id) => {
       const old = this.#one('SELECT seen FROM players WHERE id = ?', id)?.seen;
       const bits = new Uint8Array(size);
       if (old) bits.set(new Uint8Array(old).subarray(0, size));
       return bits;
     });
-    const has = (bits, at) => (bits[at >> 3] >> (at & 7)) & 1;
-    const order = this.questions.map((_, at) => ({ at, times: seen.reduce((sum, bits) => sum + has(bits, at), 0), dice: this.random() }));
-    const chosen = order.sort((a, b) => a.times - b.times || a.dice - b.dice).slice(0, count).map(({ at }) => at);
-    seen.forEach((bits, i) => {
-      for (const at of chosen) bits[at >> 3] |= 1 << (at & 7);
-      // Someone who has seen almost everything starts again.
-      const all = this.questions.reduce((sum, _, at) => sum + has(bits, at), 0);
-      this.#set(ids[i], { seen: all > this.questions.length - 25 ? null : bits.slice().buffer, last: this.now() });
+    const sums = Math.round(count / 5);
+    const chosen = [[true, sums], [false, count - sums]].flatMap(([sum, many]) => {
+      const kind = this.questions.flatMap(([text], at) => (isSum(text) === sum ? [at] : []));
+      const times = new Map(kind.map((at) => [at, { seen: seen.reduce((all, bits) => all + has(bits, at), 0), dice: this.random() }]));
+      const picked = [...kind].sort((a, b) => times.get(a).seen - times.get(b).seen || times.get(a).dice - times.get(b).dice).slice(0, many);
+      for (const bits of seen) {
+        // Someone who has now seen all of a kind starts that kind again.
+        if (kind.every((at) => has(bits, at) || picked.includes(at))) for (const at of kind) bits[at >> 3] &= ~(1 << (at & 7));
+        for (const at of picked) bits[at >> 3] |= 1 << (at & 7);
+      }
+      return picked;
     });
-    return chosen.map((at) => this.questions[at]);
+    seen.forEach((bits, i) => this.#set(ids[i], { seen: bits.slice().buffer, last: this.now() }));
+    return chosen.map((at) => ({ at, dice: this.random() })).sort((a, b) => a.dice - b.dice).map(({ at }) => this.questions[at]);
   }
 
   // ---------- Earning ----------

@@ -39,7 +39,7 @@ export function home(app) {
     el('section', {},
       el('h2', { textContent: 'Keligaa ciyaar' }),
       el('ul', { className: 'games' },
-        row('Solo', "10 su'aalood adiga oo keliya. 1,058 ayaa diyaar ah, mid aad aragtayna dib kuuma soo noqonayso ilaa ay ka dhammaadaan.", '?solo 10', key('Ciyaar', does({ open: 'quiz', solo: true }))),
+        row('Solo', "10 su'aalood adiga oo keliya: aqoon guud iyo xoogaa xisaab ah. Mid aad aragtay dib kuuma soo noqonayso ilaa ay ka dhammaadaan.", '?solo 10', key('Ciyaar', does({ open: 'quiz', solo: true }))),
         row('Miino', '20 god ayaa jira, 4 ka mid ah miino ayaa ku jirta. Coins ururi, kana bax ka hor inta aanay qarxin.', '?miino', key('Qod', does({ go: 'mine' }))),
         row('Madax ama xarash', 'Coins dhig, lacagta tuur. Haddii aad saxdo labanlaab.', '?cf 50 m', key('Tuur', does({ go: 'flip' }))),
         row('Slots', 'Saddex isku mid ah hel. Abaalmarinta ugu weyni waa 10 jeer.', '?slots 50', key('Wareeji', does({ go: 'slots' }))),

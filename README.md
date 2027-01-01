@@ -33,7 +33,7 @@ These games began in [Garaad Bot](https://github.com/usaame-haaji/garaad-bot), a
 | **Slots** | `?slots 50` | Three reels. The odds are written beside them |
 | **Coins** | `?shaqo`, `?today`, `?d 100`, `?w 100`, `?top` | Work, a daily gift, a bank, and a list of the richest to rob or to give to |
 
-There are 1,058 questions in Somali. A group does not get the same question again until it has seen almost all of them.
+There are 1,054 questions in Somali: 104 general ones, and 950 sums and number rows. A game has one sum in five, and a group does not get the same question again until it has seen all of that kind.
 
 The commands from Discord still work, typed or as buttons.
 

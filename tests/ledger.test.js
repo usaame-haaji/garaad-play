@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { Ledger } from '../src/ledger.js';
-import { COINS, cleanName, reward, spin } from '../src/rules.js';
+import { isSum, COINS, cleanName, reward, spin } from '../src/rules.js';
 
 const questions = JSON.parse(readFileSync(new URL('../data/questions.json', import.meta.url), 'utf8'));
 
@@ -105,11 +105,16 @@ test('coins from games have a limit for each day', () => {
   assert.equal(ledger.me('ayaan').iq, 96);
 });
 
-test('a group is not asked the same question again', () => {
+test('a game has one sum in five, and a group is not asked the same question again', () => {
   const { ledger } = setup();
   const seen = new Set();
-  for (let game = 0; game < 30; game += 1) for (const [text] of ledger.pick(['ayaan', 'cali'], 25)) { assert.ok(!seen.has(text), text); seen.add(text); }
-  assert.equal(seen.size, 750);
+  for (let game = 0; game < 10; game += 1) {
+    const questions = ledger.pick(['ayaan', 'cali'], 10);
+    assert.equal(questions.filter(([text]) => isSum(text)).length, 2);
+    for (const [text] of questions) { assert.ok(!seen.has(text), text); seen.add(text); }
+  }
+  // All general questions are used up after a while. Then they start again.
+  for (let game = 0; game < 30; game += 1) assert.equal(new Set(ledger.pick(['ayaan', 'cali'], 25).map(([text]) => text)).size, 25);
 });
 
 test('mines: dig, stop and be paid once', () => {

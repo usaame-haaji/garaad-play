@@ -83,3 +83,6 @@ export function cleanName(input) {
   if (PARTS.test(plain.replace(/[^a-z]/g, '')) || plain.split(/[^a-z]+/).some((word) => WORDS.has(word))) return { error: 'name-bad' };
   return { name };
 }
+
+/** A question made of numbers: a sum, or the next number in a row. */
+export const isSum = (text) => /^(Taxanaha|Xisaabi|Waxaa jir|Kaydku|Haddii|\d+ )/.test(text) && /\d/.test(text);
