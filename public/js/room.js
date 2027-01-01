@@ -64,10 +64,10 @@ export function room(app, code) {
   if (app.me) begin();
   else api('GET', `room/${code}`).then(({ room: info }) => { notice = !info ? ['no', 'gone'] : info.solo ? ['no', 'solo'] : ['invited', info]; app.paint(); });
 
-  const plain = (title, ...more) => h('div', { key: notice?.join(), className: 'plain panel' }, h('h1', {}, title), more);
+  const plain = (title, ...more) => h('div', { key: [notice, offline].join(), className: 'plain panel' }, h('h1', {}, title), more);
   const away = () => button(t('To the first page', 'Bogga hore'), () => app.go('/'), { look: 'red', className: 'big' });
   const notices = {
-    load: () => plain(t('Opening the room', 'Qolka ayaa furmaya'), dots()),
+    load: () => plain(t('Opening the room', 'Qolka ayaa furmaya'), offline ? h('p', {}, t('It takes long. Check your internet, or try another network or browser.', 'Waqti dheer ayay qaadanaysaa. Internet-ka hubi, ama isku day shabakad ama browser kale.')) : dots()),
     no: (why) => { const [title, text] = NO_ENTRY[why] ?? NO_ENTRY.gone; return plain(say(title), h('p', {}, say(text)), away()); },
     door: (host) => plain(t('You are at the door', 'Albaabka ayaad taagan tahay'), h('p', {}, t(`Wait until ${host ?? 'the host'} lets you in.`, `Sug inta ${host ?? 'hoggaamiyuhu'} kuu oggolaanayo.`)), dots(), button(t('Leave', 'Ka bax'), () => app.go('/'))),
     invited: (info) => plain(t(`${info.host ?? 'Your friend'} invites you`, `${info.host ?? 'Saaxiibkaa'} ayaa kugu casuumay`), h('p', {}, `${say(GAMES[info.game].name)}. ${t(`${count(info.here)} inside.`, `${count(info.here)} ayaa gudaha ku jira.`)}`), enter(app, () => { notice = ['load']; begin(); app.paint(); }, ['Join', 'Ku biir'])),
