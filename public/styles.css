@@ -101,7 +101,7 @@ footer .small { max-width: 560px; }
 .hero h1 { font-size: clamp(46px, 7vw, 84px); line-height: .96; }
 .hero p { margin: 20px 0 28px; max-width: 430px; font-size: 20px; }
 .hero .line { border-color: var(--bone); }
-.fan { position: relative; height: 480px; --w: 200px; }
+.fan { position: relative; height: 480px; --w: min(200px, 15vw); }
 .moon { position: absolute; left: 50%; top: 18px; width: 340px; height: 340px; margin-left: -170px; border-radius: 50%; background: #f7e3a8; }
 .fan .card { position: absolute; left: 50%; width: var(--w); height: calc(var(--w) * 1.58); margin-left: calc(var(--w) / -2); transform: translateX(calc(var(--w) * var(--x))) rotate(var(--r)); }
 .fan .seer { --x: -1.08; --r: -16deg; top: 130px; }
